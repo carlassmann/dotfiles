@@ -13,7 +13,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
+from datetime import datetime
 from urllib.parse import urlparse
 
 VERSION = "8.1.0"
@@ -24,6 +26,21 @@ BINARY = Path.home() / ".local/bin/cli-proxy-api"
 CLAUDE = Path.home() / ".claude/settings.json"
 T3 = Path.home() / ".t3/userdata/settings.json"
 SOURCE = "dotfiles-claude-proxy"
+WARMUP_STATE = STATE / "warmup.json"
+WARMUP_MODEL = "claude-haiku-5-5"
+WARMUP_UNITS = ("agent-proxy-warmup.service", "agent-proxy-warmup.timer",
+                "agent-proxy-warmup-schedule.service", "agent-proxy-warmup-schedule.timer")
+ANTHROPIC = "https://api.anthropic.com"
+# Anthropic rejects subscription tokens unless the request looks like Claude Code.
+ACCOUNT_HEADERS = {
+    "Authorization": "Bearer $TOKEN$",
+    "anthropic-beta": "claude-code-20250219,oauth-2025-04-20",
+    "anthropic-version": "2023-06-01",
+    "Content-Type": "application/json",
+    "User-Agent": "claude-cli/2.1.0 (external, cli)",
+    "x-app": "cli",
+}
+CLAUDE_CODE_SYSTEM = "You are Claude Code, Anthropic's official CLI for Claude."
 
 
 def run(*args):
@@ -163,6 +180,7 @@ def host():
         shutil.copyfile(REPO / "linux/systemd/cli-proxy-api.service", units / "cli-proxy-api.service")
         run("systemctl", "--user", "daemon-reload")
         run("systemctl", "--user", "enable", "--now", "cli-proxy-api.service")
+        install_warmup_timers()
     run("tailscale", "serve", "--bg", "--https=8317", "http://127.0.0.1:8317")
     apply()
     print(f"Dashboard: {profile['url']}/management.html")
@@ -221,6 +239,103 @@ def disable():
     print("Client disconnected. Host service and account tokens retained.")
 
 
+def management(path, body=None):
+    profile = read_json(PROFILE)
+    request = urllib.request.Request(
+        "http://127.0.0.1:8317/v0/management" + path,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": "Bearer " + profile["management_key"], "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)
+
+
+def account_call(auth_index, method, url, data=None):
+    """Send a request with one pooled account's OAuth token, bypassing proxy routing."""
+    body = {"auth_index": auth_index, "method": method, "url": url, "header": ACCOUNT_HEADERS}
+    if data is not None:
+        body["data"] = json.dumps(data)
+    result = management("/api-call", body)
+    headers = {name.lower(): values[0] for name, values in (result.get("header") or {}).items() if values}
+    return result.get("status_code", 0), headers, result.get("body", "")
+
+
+def claude_accounts():
+    files = management("/auth-files").get("files", [])
+    return [f for f in files if f.get("provider") == "claude" and not f.get("disabled") and f.get("auth_index")]
+
+
+def window_reset(auth_index):
+    """Epoch when the account's running 5h window ends, or None when idle."""
+    status, _, body = account_call(auth_index, "GET", ANTHROPIC + "/api/oauth/usage")
+    if status != 200:
+        raise OSError(f"usage lookup failed with HTTP {status}")
+    resets_at = (json.loads(body).get("five_hour") or {}).get("resets_at")
+    return datetime.fromisoformat(resets_at).timestamp() if resets_at else None
+
+
+def start_window(auth_index):
+    """Spend one output token so the account's 5h window starts now; return its reset epoch."""
+    message = {"model": WARMUP_MODEL, "max_tokens": 1, "system": CLAUDE_CODE_SYSTEM,
+               "messages": [{"role": "user", "content": "hi"}]}
+    status, headers, body = account_call(auth_index, "POST", ANTHROPIC + "/v1/messages?beta=true", message)
+    if status != 200:
+        raise OSError(f"warm-up failed with HTTP {status}: {body[:200]}")
+    return float(headers.get("anthropic-ratelimit-unified-5h-reset", time.time() + 5 * 3600))
+
+
+def warmup(follow=False):
+    """Start every idle account's 5h window together, so all windows reset together.
+
+    With follow, only act once some account is already in real use.
+    """
+    if read_json(PROFILE).get("role") != "host":
+        raise SystemExit("Run warmup on the proxy host")
+    now = time.time()
+    # Usage stays null after a 1-token ping, so remember windows we started ourselves.
+    started = {key: reset for key, reset in read_json(WARMUP_STATE).items() if reset > now}
+    accounts = claude_accounts()
+    failures = 0
+    resets = {}
+    for account in accounts:
+        try:
+            resets[account["auth_index"]] = window_reset(account["auth_index"])
+        except (OSError, ValueError) as error:
+            failures += 1
+            print(f"{account.get('email', account['auth_index'])}: {error}")
+    in_use = any(reset and reset > now for reset in resets.values())
+    if follow and not in_use:
+        print("No account in use; windows stay unstarted.")
+        return failures
+    for account in accounts:
+        key, name = account["auth_index"], account.get("email", account["auth_index"])
+        if key not in resets:
+            continue
+        running_until = max(resets[key] or 0, started.get(key, 0))
+        if running_until > now:
+            print(f"{name}: window running until {datetime.fromtimestamp(running_until):%H:%M}")
+            continue
+        try:
+            started[key] = start_window(key)
+            print(f"{name}: window started, resets {datetime.fromtimestamp(started[key]):%H:%M}")
+        except (OSError, ValueError) as error:
+            failures += 1
+            print(f"{name}: {error}")
+    save_json(WARMUP_STATE, started)
+    return failures
+
+
+def install_warmup_timers():
+    units = Path.home() / ".config/systemd/user"
+    units.mkdir(parents=True, exist_ok=True)
+    for unit in WARMUP_UNITS:
+        shutil.copyfile(REPO / "linux/systemd" / unit, units / unit)
+    run("systemctl", "--user", "daemon-reload")
+    for unit in WARMUP_UNITS:
+        if unit.endswith(".timer"):
+            run("systemctl", "--user", "enable", "--now", unit)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -232,6 +347,8 @@ def main():
     commands.add_parser("status")
     commands.add_parser("disable", help="Disconnect this client without deleting accounts")
     commands.add_parser("login", help="Log a Claude account into this host")
+    warm = commands.add_parser("warmup", help="Start every idle account's 5h window now")
+    warm.add_argument("--follow", action="store_true", help="Only once some account is already in use")
     args = parser.parse_args()
     if args.command == "host":
         host()
@@ -243,6 +360,8 @@ def main():
         status()
     elif args.command == "disable":
         disable()
+    elif args.command == "warmup":
+        sys.exit(1 if warmup(args.follow) else 0)
     elif args.command == "login":
         if read_json(PROFILE).get("role") != "host":
             raise SystemExit("Run login on the proxy host")

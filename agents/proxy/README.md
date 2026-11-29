@@ -110,6 +110,30 @@ one manual or scheduled retry before T3 can capture the deadline. `disable`
 restores T3's original Claude executable. The adapter does not change the model,
 clear account cooldowns, enable overage, or send continuation messages itself.
 
+## Aligned 5h windows
+
+Each account's 5h window starts at its first message. Fill-first routing reaches
+the next account only once the previous one is exhausted, so windows would
+otherwise start, and reset, hours apart. The host keeps them together:
+
+- `agent-proxy-warmup.timer` runs `agent-proxy warmup --follow` every five
+  minutes. Once any account is in real use, it starts every idle account's window.
+- `agent-proxy-warmup-schedule.timer` runs `agent-proxy warmup` on weekdays at
+  07:00 and 12:01 local time. The first window resets at 12:00 and the second
+  starts right after, giving two full windows (12:00, 17:00) per workday.
+
+A warm-up is one 1-token Haiku message sent with that account's token through
+CLIProxyAPI's management `api-call`, bypassing routing. Usage still reads as idle
+after such a ping, so started windows are recorded in `~/.cli-proxy-api/warmup.json`.
+Disabled and non-Claude accounts are skipped. `agent-proxy host` installs both timers.
+
+```sh
+agent-proxy warmup            # start all idle windows now
+systemctl --user list-timers 'agent-proxy-warmup*'
+systemctl --user edit agent-proxy-warmup-schedule.timer   # [Timer] OnCalendar= then e.g. OnCalendar=Mon..Fri 06:30
+journalctl --user -u agent-proxy-warmup -u agent-proxy-warmup-schedule
+```
+
 Source and configuration reference:
 https://github.com/router-for-me/CLIProxyAPI
 https://github.com/router-for-me/CLIProxyAPI/blob/main/config.example.yaml

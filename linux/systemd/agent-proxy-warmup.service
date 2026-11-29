@@ -1,0 +1,6 @@
+[Unit]
+Description=Start idle Claude accounts' 5h windows once any account is in use
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agent-proxy warmup --follow

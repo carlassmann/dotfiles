@@ -1,0 +1,9 @@
+[Unit]
+Description=Align Claude accounts' 5h windows every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

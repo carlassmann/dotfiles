@@ -1,0 +1,12 @@
+[Unit]
+Description=Start Claude accounts' 5h windows for two full windows per workday
+
+[Timer]
+# Local time. Windows end on the hour after the start, so 07:00 resets at 12:00;
+# 12:01 starts the second window right after, resetting at 17:00.
+# Override with: systemctl --user edit agent-proxy-warmup-schedule.timer
+OnCalendar=Mon..Fri 07:00:00
+OnCalendar=Mon..Fri 12:01:00
+
+[Install]
+WantedBy=timers.target

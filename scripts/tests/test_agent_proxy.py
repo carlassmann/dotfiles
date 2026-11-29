@@ -100,5 +100,47 @@ class ClientSettingsTest(unittest.TestCase):
         self.assertEqual(proxy.read_json(proxy.PROFILE)["url"], profile["url"])
 
 
+class WarmupTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        proxy.STATE = Path(self.directory.name)
+        proxy.PROFILE = proxy.STATE / "client.json"
+        proxy.WARMUP_STATE = proxy.STATE / "warmup.json"
+        proxy.save_json(proxy.PROFILE, {"role": "host", "management_key": "key"})
+        self.now = proxy.time.time()
+        self.windows = {"busy": self.now + 3600, "idle": None, "idle-too": None}
+        self.started = []
+        accounts = [{"provider": "claude", "auth_index": key, "email": key} for key in self.windows]
+        accounts += [{"provider": "claude", "auth_index": "off", "disabled": True},
+                     {"provider": "codex", "auth_index": "other"}]
+        originals = (proxy.management, proxy.window_reset, proxy.start_window)
+        self.addCleanup(lambda: setattr_all(originals))
+        proxy.management = lambda path, body=None: {"files": accounts}
+        proxy.window_reset = lambda key: self.windows[key]
+        proxy.start_window = lambda key: self.started.append(key) or self.now + 5 * 3600
+
+    def test_follow_waits_until_some_account_is_in_use(self):
+        self.windows["busy"] = None
+        self.assertEqual(proxy.warmup(follow=True), 0)
+        self.assertEqual(self.started, [])
+
+    def test_starts_only_idle_claude_accounts_and_remembers_them(self):
+        proxy.warmup(follow=True)
+        self.assertEqual(self.started, ["idle", "idle-too"])
+        # Usage still reports idle after a 1-token ping; the stored reset prevents repeats.
+        proxy.warmup(follow=True)
+        self.assertEqual(self.started, ["idle", "idle-too"])
+
+    def test_scheduled_warmup_starts_all_idle_accounts(self):
+        self.windows["busy"] = None
+        proxy.warmup()
+        self.assertEqual(self.started, ["busy", "idle", "idle-too"])
+
+
+def setattr_all(originals):
+    proxy.management, proxy.window_reset, proxy.start_window = originals
+
+
 if __name__ == "__main__":
     unittest.main()

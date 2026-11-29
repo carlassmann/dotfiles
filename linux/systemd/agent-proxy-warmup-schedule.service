@@ -1,0 +1,6 @@
+[Unit]
+Description=Start all Claude accounts' 5h windows on schedule
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agent-proxy warmup
