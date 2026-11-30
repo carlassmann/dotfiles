@@ -275,9 +275,11 @@ def window_reset(auth_index):
 
 
 def start_window(auth_index):
-    """Spend one output token so the account's 5h window starts now; return its reset epoch."""
-    message = {"model": WARMUP_MODEL, "max_tokens": 1, "system": CLAUDE_CODE_SYSTEM,
-               "messages": [{"role": "user", "content": "hi"}]}
+    """Start the account's 5h window now; return its reset epoch."""
+    # A 1-token reply starts the window, but usage reporting ignores it until
+    # roughly 200 output tokens, so dashboards would show the account as idle.
+    message = {"model": WARMUP_MODEL, "max_tokens": 300, "system": CLAUDE_CODE_SYSTEM,
+               "messages": [{"role": "user", "content": "Count from 1 to 100, one number per line."}]}
     status, headers, body = account_call(auth_index, "POST", ANTHROPIC + "/v1/messages?beta=true", message)
     if status != 200:
         raise OSError(f"warm-up failed with HTTP {status}: {body[:200]}")
@@ -292,7 +294,7 @@ def warmup(follow=False):
     if read_json(PROFILE).get("role") != "host":
         raise SystemExit("Run warmup on the proxy host")
     now = time.time()
-    # Usage stays null after a 1-token ping, so remember windows we started ourselves.
+    # Usage can lag behind a fresh warm-up, so remember windows we started ourselves.
     started = {key: reset for key, reset in read_json(WARMUP_STATE).items() if reset > now}
     accounts = claude_accounts()
     failures = 0

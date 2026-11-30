@@ -122,9 +122,11 @@ otherwise start, and reset, hours apart. The host keeps them together:
   07:00 and 12:01 local time. The first window resets at 12:00 and the second
   starts right after, giving two full windows (12:00, 17:00) per workday.
 
-A warm-up is one 1-token Haiku message sent with that account's token through
-CLIProxyAPI's management `api-call`, bypassing routing. Usage still reads as idle
-after such a ping, so started windows are recorded in `~/.cli-proxy-api/warmup.json`.
+A warm-up is one Haiku message of about 200 output tokens, sent with that account's
+token through CLIProxyAPI's management `api-call`, bypassing routing. A 1-token
+reply would start the window too, but usage reporting ignores it and T3 would show
+no reset time. Started windows are also recorded in `~/.cli-proxy-api/warmup.json`
+because usage can lag behind.
 Disabled and non-Claude accounts are skipped. `agent-proxy host` installs both timers.
 
 ```sh
