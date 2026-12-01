@@ -36,8 +36,8 @@ workspace = 3
 [[rules]]
 bundle_id = "com.google.Chrome.app.eihpgemhbeobfbkiheflebibgpkaokpc"
 action = "route"
+workspace = 4
 
 [[rules]]
 bundle_id = "com.apple.VoiceMemos"
 action = "tile"
-workspace = 4
