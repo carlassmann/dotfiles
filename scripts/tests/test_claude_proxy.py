@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -13,6 +14,18 @@ loader.exec_module(adapter)
 
 def failure(text="All credentials for model claude-opus-5-5 are cooling down (reset after 1h2m3s)"):
     return {"type": "assistant", "error": "rate_limit", "parent_tool_use_id": None, "session_id": "test", "message": {"content": [{"type": "text", "text": text}]}}
+
+
+class UpdateRoutingTest(unittest.TestCase):
+    def test_only_mise_managed_update_goes_through_mise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            wrapper = Path(directory) / "claude"
+            wrapper.write_text('#!/bin/bash\nexec mise x "claude" -- "claude" "$@"\n')
+            native = Path(directory) / "native"
+            native.write_bytes(b"\x7fELF\xff")
+            self.assertEqual(adapter.update_command(str(wrapper), ["update"]), ["mise", "upgrade", "claude"])
+            self.assertIsNone(adapter.update_command(str(wrapper), ["--version"]))
+            self.assertIsNone(adapter.update_command(str(native), ["update"]))
 
 
 class CooldownTranslationTest(unittest.TestCase):

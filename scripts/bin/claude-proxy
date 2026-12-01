@@ -58,6 +58,23 @@ def translate(line, now):
     return [json.dumps(event) + "\n", json.dumps(message) + "\n"]
 
 
+def is_mise_managed(executable):
+    path = Path(executable)
+    if "/mise/" in str(path.resolve()):
+        return True
+    try:
+        return path.stat().st_size < 4096 and re.search(r"\bmise\s+(?:x|exec)\b", path.read_text()) is not None
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def update_command(executable, args):
+    # T3 sees only this proxy, so it runs `claude-proxy update`; mise-managed Claude refuses `claude update`.
+    if args == ["update"] and is_mise_managed(executable):
+        return ["mise", "upgrade", "claude"]
+    return None
+
+
 def main():
     profile_path = Path.home() / ".cli-proxy-api/client.json"
     if not profile_path.exists():
@@ -67,6 +84,9 @@ def main():
     if not executable or Path(executable).resolve() == Path(__file__).resolve():
         sys.exit("Missing original Claude binary; run agent-proxy apply.")
     args = sys.argv[1:]
+    update = update_command(executable, args)
+    if update:
+        os.execvp(update[0], update)
     stream = any(args[index:index + 2] == ["--output-format", "stream-json"] for index in range(len(args))) or "--output-format=stream-json" in args
     if not stream or profile.get("enabled") is False:
         os.execv(executable, [executable, *args])
