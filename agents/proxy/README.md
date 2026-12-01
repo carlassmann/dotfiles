@@ -117,17 +117,20 @@ the next account only once the previous one is exhausted, so windows would
 otherwise start, and reset, hours apart. The host keeps them together:
 
 - `agent-proxy-warmup.timer` runs `agent-proxy warmup --follow` every five
-  minutes. Once any account is in real use, it starts every idle account's window.
+  minutes. It starts idle accounts when another account has just opened a window
+  and there are at least five hours before the next scheduled warm-up.
 - `agent-proxy-warmup-schedule.timer` runs `agent-proxy warmup` on weekdays at
-  07:00 and 12:01 local time. The first window resets at 12:00 and the second
-  starts right after, giving two full windows (12:00, 17:00) per workday.
+  07:00 and 12:01 local time. An idle account can get two windows ending at
+  12:00 and 17:00. If an account already has an open window, its current reset
+  time still applies.
 
 A warm-up is one Haiku message of about 200 output tokens, sent with that account's
 token through CLIProxyAPI's management `api-call`, bypassing routing. A 1-token
 reply would start the window too, but usage reporting ignores it and T3 would show
 no reset time. Started windows are also recorded in `~/.cli-proxy-api/warmup.json`
 because usage can lag behind.
-Disabled and non-Claude accounts are skipped. `agent-proxy host` installs both timers.
+Warm-ups skip disabled accounts, non-Claude accounts, and accounts that have
+exhausted their weekly quota. `agent-proxy host` installs both timers.
 
 ```sh
 agent-proxy warmup            # start all idle windows now

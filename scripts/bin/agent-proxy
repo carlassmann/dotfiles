@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install a shared CLIProxyAPI host or connect a Claude/T3 Code client."""
 import argparse
+import fcntl
 import hashlib
 import io
 import json
@@ -28,8 +29,12 @@ T3 = Path.home() / ".t3/userdata/settings.json"
 SOURCE = "dotfiles-claude-proxy"
 WARMUP_STATE = STATE / "warmup.json"
 WARMUP_MODEL = "claude-haiku-5-5"
+WINDOW_SECONDS = 5 * 3600
+# Allow for the timer interval and Anthropic rounding starts down to ten minutes.
+FOLLOW_MAX_WINDOW_AGE = 15 * 60
+SCHEDULE_TIMER = "agent-proxy-warmup-schedule.timer"
 WARMUP_UNITS = ("agent-proxy-warmup.service", "agent-proxy-warmup.timer",
-                "agent-proxy-warmup-schedule.service", "agent-proxy-warmup-schedule.timer")
+                "agent-proxy-warmup-schedule.service", SCHEDULE_TIMER)
 ANTHROPIC = "https://api.anthropic.com"
 # Anthropic rejects subscription tokens unless the request looks like Claude Code.
 ACCOUNT_HEADERS = {
@@ -265,13 +270,22 @@ def claude_accounts():
     return [f for f in files if f.get("provider") == "claude" and not f.get("disabled") and f.get("auth_index")]
 
 
-def window_reset(auth_index):
-    """Epoch when the account's running 5h window ends, or None when idle."""
+def account_usage(auth_index):
     status, _, body = account_call(auth_index, "GET", ANTHROPIC + "/api/oauth/usage")
     if status != 200:
         raise OSError(f"usage lookup failed with HTTP {status}")
-    resets_at = (json.loads(body).get("five_hour") or {}).get("resets_at")
+    return json.loads(body)
+
+
+def reset_epoch(window):
+    resets_at = window.get("resets_at")
     return datetime.fromisoformat(resets_at).timestamp() if resets_at else None
+
+
+def next_scheduled_warmup():
+    next_run = run("systemctl", "--user", "--timestamp=unix", "show",
+                   SCHEDULE_TIMER, "--property=NextElapseUSecRealtime", "--value")
+    return int(next_run.removeprefix("@")) if next_run and next_run != "n/a" else None
 
 
 def start_window(auth_index):
@@ -283,37 +297,47 @@ def start_window(auth_index):
     status, headers, body = account_call(auth_index, "POST", ANTHROPIC + "/v1/messages?beta=true", message)
     if status != 200:
         raise OSError(f"warm-up failed with HTTP {status}: {body[:200]}")
-    return float(headers.get("anthropic-ratelimit-unified-5h-reset", time.time() + 5 * 3600))
+    return float(headers.get("anthropic-ratelimit-unified-5h-reset", time.time() + WINDOW_SECONDS))
 
 
 def warmup(follow=False):
     """Start every idle account's 5h window together, so all windows reset together.
 
-    With follow, only act once some account is already in real use.
+    Follow newly opened windows when there is time before the next scheduled start.
     """
-    if read_json(PROFILE).get("role") != "host":
-        raise SystemExit("Run warmup on the proxy host")
     now = time.time()
+    if follow:
+        next_run = next_scheduled_warmup()
+        if next_run and now + WINDOW_SECONDS > next_run:
+            print(f"Waiting for scheduled warm-up at {datetime.fromtimestamp(next_run):%H:%M}.")
+            return 0
     # Usage can lag behind a fresh warm-up, so remember windows we started ourselves.
     started = {key: reset for key, reset in read_json(WARMUP_STATE).items() if reset > now}
     accounts = claude_accounts()
     failures = 0
     resets = {}
     for account in accounts:
+        key = account["auth_index"]
         try:
-            resets[account["auth_index"]] = window_reset(account["auth_index"])
+            usage = account_usage(key)
+            weekly = usage.get("seven_day") or {}
+            weekly_reset = reset_epoch(weekly)
+            if (weekly.get("utilization") or 0) >= 100 and (weekly_reset is None or weekly_reset > now):
+                until = f" until {datetime.fromtimestamp(weekly_reset):%a %H:%M}" if weekly_reset else ""
+                print(f"{account.get('email', key)}: weekly quota exhausted{until}")
+                continue
+            resets[key] = max(reset_epoch(usage.get("five_hour") or {}) or 0, started.get(key, 0))
         except (OSError, ValueError) as error:
             failures += 1
             print(f"{account.get('email', account['auth_index'])}: {error}")
-    in_use = any(reset and reset > now for reset in resets.values())
-    if follow and not in_use:
-        print("No account in use; windows stay unstarted.")
+    if follow and not any(reset >= now + WINDOW_SECONDS - FOLLOW_MAX_WINDOW_AGE for reset in resets.values()):
+        print("No recently opened 5h window to follow.")
         return failures
     for account in accounts:
         key, name = account["auth_index"], account.get("email", account["auth_index"])
         if key not in resets:
             continue
-        running_until = max(resets[key] or 0, started.get(key, 0))
+        running_until = resets[key]
         if running_until > now:
             print(f"{name}: window running until {datetime.fromtimestamp(running_until):%H:%M}")
             continue
@@ -350,7 +374,7 @@ def main():
     commands.add_parser("disable", help="Disconnect this client without deleting accounts")
     commands.add_parser("login", help="Log a Claude account into this host")
     warm = commands.add_parser("warmup", help="Start every idle account's 5h window now")
-    warm.add_argument("--follow", action="store_true", help="Only once some account is already in use")
+    warm.add_argument("--follow", action="store_true", help="Follow a fresh window without overlapping the next scheduled start")
     args = parser.parse_args()
     if args.command == "host":
         host()
@@ -363,7 +387,11 @@ def main():
     elif args.command == "disable":
         disable()
     elif args.command == "warmup":
-        sys.exit(1 if warmup(args.follow) else 0)
+        if read_json(PROFILE).get("role") != "host":
+            raise SystemExit("Run warmup on the proxy host")
+        with WARMUP_STATE.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            sys.exit(1 if warmup(args.follow) else 0)
     elif args.command == "login":
         if read_json(PROFILE).get("role") != "host":
             raise SystemExit("Run login on the proxy host")

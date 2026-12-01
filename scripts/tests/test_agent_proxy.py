@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "bin/agent-proxy"
 loader = importlib.machinery.SourceFileLoader("agent_proxy", str(SCRIPT))
@@ -109,16 +110,25 @@ class WarmupTest(unittest.TestCase):
         proxy.WARMUP_STATE = proxy.STATE / "warmup.json"
         proxy.save_json(proxy.PROFILE, {"role": "host", "management_key": "key"})
         self.now = proxy.time.time()
-        self.windows = {"busy": self.now + 3600, "idle": None, "idle-too": None}
+        self.windows = {"busy": self.now + proxy.WINDOW_SECONDS - 300, "idle": None, "idle-too": None}
+        self.weekly = {}
         self.started = []
         accounts = [{"provider": "claude", "auth_index": key, "email": key} for key in self.windows]
         accounts += [{"provider": "claude", "auth_index": "off", "disabled": True},
                      {"provider": "codex", "auth_index": "other"}]
-        originals = (proxy.management, proxy.window_reset, proxy.start_window)
-        self.addCleanup(lambda: setattr_all(originals))
-        proxy.management = lambda path, body=None: {"files": accounts}
-        proxy.window_reset = lambda key: self.windows[key]
-        proxy.start_window = lambda key: self.started.append(key) or self.now + 5 * 3600
+        self.enterContext(patch.object(proxy, "management", return_value={"files": accounts}))
+        self.enterContext(patch.object(proxy, "account_usage", side_effect=self.account_usage))
+        self.enterContext(patch.object(proxy, "start_window", side_effect=self.start_window))
+        self.next_run = self.enterContext(patch.object(proxy, "next_scheduled_warmup", return_value=None))
+
+    def account_usage(self, key):
+        reset = self.windows[key]
+        five_hour = {"resets_at": proxy.datetime.fromtimestamp(reset).astimezone().isoformat()} if reset else None
+        return {"five_hour": five_hour, "seven_day": self.weekly.get(key)}
+
+    def start_window(self, key):
+        self.started.append(key)
+        return self.now + proxy.WINDOW_SECONDS
 
     def test_follow_waits_until_some_account_is_in_use(self):
         self.windows["busy"] = None
@@ -128,7 +138,7 @@ class WarmupTest(unittest.TestCase):
     def test_starts_only_idle_claude_accounts_and_remembers_them(self):
         proxy.warmup(follow=True)
         self.assertEqual(self.started, ["idle", "idle-too"])
-        # Usage still reports idle after a 1-token ping; the stored reset prevents repeats.
+        # Usage can lag behind a ping, so the stored reset prevents repeats.
         proxy.warmup(follow=True)
         self.assertEqual(self.started, ["idle", "idle-too"])
 
@@ -137,9 +147,23 @@ class WarmupTest(unittest.TestCase):
         proxy.warmup()
         self.assertEqual(self.started, ["busy", "idle", "idle-too"])
 
+    def test_follow_does_not_restart_windows_near_an_existing_reset(self):
+        self.windows["busy"] = self.now + 6 * 60
+        self.assertEqual(proxy.warmup(follow=True), 0)
+        self.assertEqual(self.started, [])
 
-def setattr_all(originals):
-    proxy.management, proxy.window_reset, proxy.start_window = originals
+    def test_follow_does_not_overlap_a_scheduled_start(self):
+        self.next_run.return_value = self.now + 3 * 3600
+        self.assertEqual(proxy.warmup(follow=True), 0)
+        self.assertEqual(self.started, [])
+
+    def test_scheduled_warmup_skips_account_at_weekly_limit(self):
+        self.weekly["idle"] = {
+            "utilization": 100,
+            "resets_at": proxy.datetime.fromtimestamp(self.now + 86400).astimezone().isoformat(),
+        }
+        self.assertEqual(proxy.warmup(), 0)
+        self.assertEqual(self.started, ["idle-too"])
 
 
 if __name__ == "__main__":
