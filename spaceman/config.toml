@@ -5,7 +5,6 @@ version = 1
 modifier = "ctrl+alt+cmd"
 
 [settings]
-single_window_max_width = 1680
 
 [settings.gaps]
 inner = 3
