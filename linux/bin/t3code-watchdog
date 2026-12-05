@@ -25,6 +25,7 @@ keep_t3_off_tailnet_port_443() {
 
   local serve_web
   serve_web=$(tailscale serve status --json 2>/dev/null | jq -c '.Web // {}') || return 0
+  # shellcheck disable=SC2016 # $port belongs to jq, not the shell.
   local proxy_on_port='to_entries[] | select(.key | endswith(":" + $port)) | .value.Handlers["/"].Proxy'
   if [[ "$(jq -r --arg port 443 "$proxy_on_port" <<<"$serve_web")" == "$T3_LOCAL_URL" ]] &&
     [[ "$(jq -r --arg port "$T3_TAILNET_PORT" "$proxy_on_port" <<<"$serve_web")" == "$T3_LOCAL_URL" ]]; then

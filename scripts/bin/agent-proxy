@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -16,7 +17,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 VERSION = "8.1.0"
@@ -46,6 +47,98 @@ ACCOUNT_HEADERS = {
     "x-app": "cli",
 }
 CLAUDE_CODE_SYSTEM = "You are Claude Code, Anthropic's official CLI for Claude."
+
+
+def quota_window(value, now):
+    if not isinstance(value, dict):
+        raise ValueError("Missing quota window; priorities unchanged.")
+    percent = value.get("utilization")
+    if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not math.isfinite(percent) or not 0 <= percent <= 100:
+        raise ValueError("Invalid quota usage; priorities unchanged.")
+    raw_reset = value.get("resets_at")
+    if not isinstance(raw_reset, str):
+        raise ValueError("Missing quota reset; priorities unchanged.")
+    reset_date = datetime.fromisoformat(raw_reset.replace("Z", "+00:00"))
+    if reset_date.tzinfo is None:
+        raise ValueError("Quota reset has no timezone; priorities unchanged.")
+    reset = reset_date.timestamp()
+    if reset <= now:
+        raise ValueError("Stale quota window; priorities unchanged.")
+    return reset, percent >= 100
+
+
+def reset_first_priorities(snapshots, now):
+    ranked = []
+    for account, usage in snapshots:
+        reset, blocked = quota_window(usage.get("seven_day"), now)
+        if usage.get("five_hour") is not None:
+            _, session_blocked = quota_window(usage["five_hour"], now)
+            blocked = blocked or session_blocked
+        ranked.append({"name": account["name"], "reset": reset, "blocked": blocked})
+    ranked.sort(key=lambda account: (account["blocked"], account["reset"], account["name"]))
+    for index, account in enumerate(ranked):
+        account["priority"] = -index - 1 if account["blocked"] else len(ranked) - index
+    return ranked
+
+
+def install_reset_routing():
+    units = Path.home() / ".config/systemd/user"
+    units.mkdir(parents=True, exist_ok=True)
+    for suffix in ("service", "timer"):
+        name = f"cli-proxy-reset-first.{suffix}"
+        shutil.copyfile(REPO / "linux/systemd" / name, units / name)
+    # Use the same entry point after a worktree is merged into the main checkout.
+    command = Path.home() / ".local/bin/agent-proxy"
+    if not command.exists() or command.is_symlink():
+        command.unlink(missing_ok=True)
+        command.symlink_to(REPO / "scripts/bin/agent-proxy")
+    run("systemctl", "--user", "daemon-reload")
+    run("systemctl", "--user", "enable", "--now", "cli-proxy-reset-first.timer")
+
+
+def reset_first(dry_run=False, enable=False, disable=False):
+    profile = read_json(PROFILE)
+    if profile.get("role") != "host":
+        raise SystemExit("Reset-first routing runs on the Linux proxy host only.")
+    state_path = STATE / "routing-priorities.json"
+    with (STATE / "routing.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = read_json(state_path)
+        accounts = [account for account in management("/auth-files")["files"] if account.get("provider") == "claude"]
+        if disable:
+            run("systemctl", "--user", "disable", "--now", "cli-proxy-reset-first.timer")
+            for account in accounts:
+                original = state.get("original", {}).get(account["name"])
+                if original is not None and account.get("priority", 0) != original:
+                    management("/auth-files/fields", {"name": account["name"], "priority": original}, "PATCH")
+            state_path.unlink(missing_ok=True)
+            print("Reset-first routing disabled; original priorities restored.")
+            return
+        accounts = [account for account in accounts if not account.get("disabled")]
+        if not accounts:
+            print("No enabled Claude accounts to rank.")
+            return
+        snapshots = []
+        for account in accounts:
+            snapshots.append((account, account_usage(account["auth_index"])))
+        ranked = reset_first_priorities(snapshots, datetime.now(timezone.utc).timestamp())
+        if not dry_run:
+            original = state.setdefault("original", {})
+            for account in accounts:
+                original.setdefault(account["name"], account.get("priority", 0))
+            save_json(state_path, state)
+            current = {account["name"]: account.get("priority", 0) for account in accounts}
+            for account in ranked:
+                if current[account["name"]] != account["priority"]:
+                    management("/auth-files/fields", {"name": account["name"], "priority": account["priority"]}, "PATCH")
+            state.update(ranked=ranked, checked_at=datetime.now(timezone.utc).isoformat())
+            save_json(state_path, state)
+            if enable:
+                install_reset_routing()
+        for account in ranked:
+            reset = datetime.fromtimestamp(account["reset"], timezone.utc).astimezone().isoformat(timespec="seconds")
+            status = "quota exhausted" if account["blocked"] else "available"
+            print(f"priority {account['priority']}: {account['name']}, weekly reset {reset}, {status}")
 
 
 def run(*args):
@@ -187,6 +280,7 @@ def host():
         run("systemctl", "--user", "enable", "--now", "cli-proxy-api.service")
         install_warmup_timers()
     run("tailscale", "serve", "--bg", "--https=8317", "http://127.0.0.1:8317")
+    install_reset_routing()
     apply()
     print(f"Dashboard: {profile['url']}/management.html")
     print("Add each account: agent-proxy login")
@@ -244,12 +338,13 @@ def disable():
     print("Client disconnected. Host service and account tokens retained.")
 
 
-def management(path, body=None):
+def management(path, body=None, method=None):
     profile = read_json(PROFILE)
     request = urllib.request.Request(
         "http://127.0.0.1:8317/v0/management" + path,
         data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": "Bearer " + profile["management_key"], "Content-Type": "application/json"},
+        method=method,
     )
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.load(response)
@@ -375,6 +470,11 @@ def main():
     commands.add_parser("login", help="Log a Claude account into this host")
     warm = commands.add_parser("warmup", help="Start every idle account's 5h window now")
     warm.add_argument("--follow", action="store_true", help="Follow a fresh window without overlapping the next scheduled start")
+    routing = commands.add_parser("reset-first", help="Prefer available accounts whose weekly limits reset soonest")
+    modes = routing.add_mutually_exclusive_group()
+    modes.add_argument("--dry-run", action="store_true", help="Show ranking without changing priorities")
+    modes.add_argument("--enable", action="store_true", help="Apply ranking and refresh it every minute")
+    modes.add_argument("--disable", action="store_true", help="Stop refreshes and restore original priorities")
     args = parser.parse_args()
     if args.command == "host":
         host()
@@ -392,6 +492,8 @@ def main():
         with WARMUP_STATE.with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             sys.exit(1 if warmup(args.follow) else 0)
+    elif args.command == "reset-first":
+        reset_first(args.dry_run, args.enable, args.disable)
     elif args.command == "login":
         if read_json(PROFILE).get("role") != "host":
             raise SystemExit("Run login on the proxy host")

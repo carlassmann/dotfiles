@@ -6,6 +6,31 @@ CLIProxyAPI usage source in Settings > Providers. Fill-first routing keeps a
 session on one account and fails over when that account becomes unavailable.
 Child sessions inherit the account binding.
 
+## Prefer the earliest weekly reset
+
+The host ranks available Claude accounts by their next weekly reset. A user
+timer refreshes the priorities every minute through CLIProxyAPI's management
+API. Fill-first routing then selects the highest priority for new sessions and
+failovers. Exhausted 5-hour or weekly quotas rank below usable accounts.
+Existing session and subagent bindings stay pinned until failover or expiry.
+Changing priorities does not move a live conversation to another account.
+
+```sh
+agent-proxy reset-first --enable    # apply priorities and enable minute refreshes
+agent-proxy reset-first --dry-run   # inspect the current preference without writes
+agent-proxy reset-first --disable   # stop refreshes and restore original priorities
+systemctl --user status cli-proxy-reset-first.timer
+journalctl --user -u cli-proxy-reset-first
+```
+
+`agent-proxy host` installs the timer on new hosts. Existing hosts enable it
+once with the command above. MacBook clients use the host's account selection
+automatically. No account login, proxy restart, or client change is needed.
+Missing, invalid, stale or failed quota reads leave the previous priorities
+unchanged. Only enabled Claude credentials are ranked; other providers, quota
+cooldowns, and overage settings are preserved. Original priorities are saved
+privately in `~/.cli-proxy-api/routing-priorities.json` for rollback.
+
 ## Host, Linux
 
 Install Python 3, curl and Tailscale, and sign in to the tailnet. From this repo:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Rank Claude accounts by weekly reset time
+Requires=cli-proxy-api.service
+After=cli-proxy-api.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agent-proxy reset-first
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
