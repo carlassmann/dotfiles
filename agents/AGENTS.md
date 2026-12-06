@@ -16,6 +16,10 @@ When architecture is uncertain, build the smallest reversible vertical slice and
 
 Never block implementation on a question a cheap experiment can answer. Never let exploratory code become production architecture without a conscious review.
 
+## Pull requests
+
+Never create stacked pull requests. Every PR targets the default branch (`main`); never base a PR on another PR's branch.
+
 ## Code
 
 Optimize for readability. Prefer descriptive names and small functions over comments; code should show WHAT it does. Add a comment only to explain WHY, when that isn't obvious.
