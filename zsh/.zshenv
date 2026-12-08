@@ -6,6 +6,7 @@ elif [ -r /usr/share/omarchy/default/bash/env-bootstrap ]; then
 fi
 export PATH="$HOME/.bun/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
+[ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"
 
 export BUN_INSTALL="$HOME/.bun"
 export EDITOR="hx"
