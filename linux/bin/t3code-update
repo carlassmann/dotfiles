@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Keeps ~/Applications/T3-Code.AppImage on the latest T3 Code release and
+# restarts T3 Code into it. The app's own updater waits for clicks in its
+# window, which nobody sees on a headless box. Run daily by t3code-update.timer;
+# a download cut short resumes on the next run.
+set -euo pipefail
+
+APPIMAGE="$HOME/Applications/T3-Code.AppImage"
+RELEASES='https://github.com/pingdotgg/t3code/releases/latest/download'
+AUTOSTART_UNIT='app-com.t3tools.T3Code@autostart.service'
+
+case "$(uname -m)" in
+  x86_64) metadata_file=latest-linux.yml ;;
+  aarch64) metadata_file=latest-linux-arm64.yml ;;
+  *) echo "no T3 Code AppImage for $(uname -m)" >&2; exit 1 ;;
+esac
+
+metadata=$(curl -fsSL "$RELEASES/$metadata_file")
+version=$(sed -n 's/^version: //p' <<<"$metadata")
+asset=$(sed -n 's/^path: //p' <<<"$metadata")
+expected_sha512=$(sed -n 's/^sha512: //p' <<<"$metadata")
+
+sha512_base64() { sha512sum "$1" | cut -d' ' -f1 | xxd -r -p | base64 -w0; }
+
+install_latest() {
+  if [[ -f "$APPIMAGE" ]] && [[ "$(sha512_base64 "$APPIMAGE")" == "$expected_sha512" ]]; then
+    return 0
+  fi
+  local partial="$APPIMAGE.$version.part"
+  mkdir -p "$(dirname "$APPIMAGE")"
+  find "$(dirname "$APPIMAGE")" -maxdepth 1 -name 'T3-Code.AppImage.*.part' ! -name "$(basename "$partial")" -delete
+  echo "downloading T3 Code $version"
+  curl -fsSL --retry 3 -C - -o "$partial" "$RELEASES/$asset"
+  if [[ "$(sha512_base64 "$partial")" != "$expected_sha512" ]]; then
+    rm -f "$partial"
+    echo "T3 Code $version download failed its checksum" >&2
+    exit 1
+  fi
+  chmod +x "$partial"
+  # The running app keeps the old file open, so replacing it is safe.
+  mv -f "$partial" "$APPIMAGE"
+  echo "installed T3 Code $version at $APPIMAGE"
+}
+
+t3code_runs_older_appimage() {
+  local oldest_pid
+  oldest_pid=$(pgrep -o -x t3code) || return 1
+  (( $(stat -c %Y /proc/"$oldest_pid") < $(stat -c %Y "$APPIMAGE") ))
+}
+
+install_latest
+
+if [[ "${1:-}" == "--restart" ]] && t3code_runs_older_appimage; then
+  echo "restarting T3 Code into $version"
+  pkill -x t3code || true
+  sleep 3
+  pkill -9 -x t3code || true
+  systemctl --user reset-failed "$AUTOSTART_UNIT" 2>/dev/null || true
+  systemctl --user restart "$AUTOSTART_UNIT"
+fi
