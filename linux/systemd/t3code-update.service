@@ -1,0 +1,7 @@
+[Unit]
+Description=Install the latest T3 Code AppImage and restart T3 Code into it
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/t3code-update --restart

@@ -34,12 +34,12 @@ keep_t3_off_tailnet_port_443() {
   fi
 }
 
-# The app may rewrite its autostart entry, and since t3code-bin 0.1.6 the
-# /usr/bin/t3code wrapper ignores ~/.config/t3code-flags.conf, so the
-# --ozone-platform=x11 workaround must live in Exec itself. Tracked copy:
+# The app may rewrite its autostart entry, so the --ozone-platform=x11
+# workaround must be re-applied to Exec. Tracked copy:
 # linux/autostart/com.t3tools.T3Code.desktop in the dotfiles.
-if [[ -f "$AUTOSTART_ENTRY" ]] && ! grep -q '^Exec=/usr/bin/t3code --ozone-platform=x11' "$AUTOSTART_ENTRY"; then
-  sed -i 's|^Exec=.*|Exec=/usr/bin/t3code --ozone-platform=x11 %U|' "$AUTOSTART_ENTRY"
+AUTOSTART_EXEC="Exec=$HOME/Applications/T3-Code.AppImage --ozone-platform=x11 %U"
+if [[ -f "$AUTOSTART_ENTRY" ]] && ! grep -qxF "$AUTOSTART_EXEC" "$AUTOSTART_ENTRY"; then
+  sed -i "s|^Exec=.*|$AUTOSTART_EXEC|" "$AUTOSTART_ENTRY"
   systemctl --user daemon-reload
 fi
 

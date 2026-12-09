@@ -1,0 +1,9 @@
+[Unit]
+Description=Update T3 Code nightly, when restarting it interrupts nobody
+
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

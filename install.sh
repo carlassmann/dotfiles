@@ -232,20 +232,22 @@ seed_hex_settings() {
 }
 
 # Copied, not linked: systemctl disable deletes a unit file that is a symlink
-install_t3code_watchdog() {
-  command -v t3code >/dev/null 2>&1 || return 0
+# Only on machines that run T3 Code: the AppImage, or the AUR package it replaces
+install_t3code_services() {
+  [ -e "$HOME/Applications/T3-Code.AppImage" ] || command -v t3code >/dev/null 2>&1 || return 0
   local unit_dir="$HOME/.config/systemd/user"
   local autostart="$HOME/.config/autostart/com.t3tools.T3Code.desktop"
 
   mkdir -p "$unit_dir"
-  install -m 644 "$DOTFILES_DIR"/linux/systemd/t3code-watchdog.{service,timer} "$unit_dir/"
-  # T3 owns its autostart entry once it exists; the watchdog keeps the X11 flag in it
+  install -m 644 "$DOTFILES_DIR"/linux/systemd/t3code-{watchdog,update}.{service,timer} "$unit_dir/"
+  # T3 owns its autostart entry once it exists; the watchdog keeps Exec pointing at the AppImage
   if [ ! -e "$autostart" ]; then
-    install -D -m 644 "$DOTFILES_DIR/linux/autostart/com.t3tools.T3Code.desktop" "$autostart"
+    mkdir -p "$(dirname "$autostart")"
+    sed "s|@HOME@|$HOME|" "$DOTFILES_DIR/linux/autostart/com.t3tools.T3Code.desktop" >"$autostart"
   fi
   systemctl --user daemon-reload
-  systemctl --user enable --now t3code-watchdog.timer 2>/dev/null
-  echo "✓ t3code-watchdog.timer"
+  systemctl --user enable --now t3code-watchdog.timer t3code-update.timer 2>/dev/null
+  echo "✓ t3code-watchdog.timer, t3code-update.timer"
 }
 
 ensure_secrets_file() {
@@ -276,7 +278,7 @@ ensure_claude_theme
 link_scripts scripts/bin
 [ "$OS" = Darwin ] || link_scripts linux/bin
 seed_hex_settings
-[ "$OS" = Darwin ] || install_t3code_watchdog
+[ "$OS" = Darwin ] || install_t3code_services
 
 ensure_secrets_file
 
