@@ -29,6 +29,9 @@ CLAUDE = Path.home() / ".claude/settings.json"
 T3 = Path.home() / ".t3/userdata/settings.json"
 SOURCE = "dotfiles-claude-proxy"
 WARMUP_STATE = STATE / "warmup.json"
+# agents/opencode/opencode.json reads these through {file:...} substitution.
+OPENCODE_URL = STATE / "opencode-url"
+OPENCODE_KEY = STATE / "opencode-key"
 WARMUP_MODEL = "claude-haiku-5-5"
 WINDOW_SECONDS = 5 * 3600
 # Allow for the timer interval and Anthropic rounding starts down to ten minutes.
@@ -195,11 +198,22 @@ def install_binary():
     print(f"Installed CLIProxyAPI {VERSION}")
 
 
+def connect_opencode(connection_url, api_key):
+    write_private(OPENCODE_URL, connection_url + "/v1")
+    write_private(OPENCODE_KEY, api_key)
+
+
+def disconnect_opencode():
+    OPENCODE_URL.unlink(missing_ok=True)
+    OPENCODE_KEY.unlink(missing_ok=True)
+
+
 def apply(template=None):
     profile = read_json(PROFILE)
     if not profile:
         return
     if profile.get("enabled") is False:
+        disconnect_opencode()
         if template:
             if CLAUDE.is_symlink():
                 CLAUDE.unlink()
@@ -214,7 +228,9 @@ def apply(template=None):
             "ANTHROPIC_BASE_URL": connection_url,
             "ANTHROPIC_AUTH_TOKEN": profile["api_key"],
         })
+        connect_opencode(connection_url, profile["api_key"])
     else:
+        disconnect_opencode()
         original = read_json(CLAUDE.with_name("settings.json.before-proxy"))
         for key in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
             settings.get("env", {}).pop(key, None)
@@ -333,6 +349,7 @@ def disable():
         if config.get("binaryPath") == str(REPO / "scripts/bin/claude-proxy"):
             config["binaryPath"] = profile.get("claude_binary", "")
         save_json(T3, settings)
+    disconnect_opencode()
     profile["enabled"] = False
     save_json(PROFILE, profile)
     print("Client disconnected. Host service and account tokens retained.")

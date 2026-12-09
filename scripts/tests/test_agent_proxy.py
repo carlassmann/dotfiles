@@ -22,6 +22,8 @@ class ClientSettingsTest(unittest.TestCase):
         proxy.PROFILE = proxy.STATE / "client.json"
         proxy.CLAUDE = self.home / ".claude/settings.json"
         proxy.T3 = self.home / ".t3/userdata/settings.json"
+        proxy.OPENCODE_URL = proxy.STATE / "opencode-url"
+        proxy.OPENCODE_KEY = proxy.STATE / "opencode-key"
         self.template = self.home / "tracked.json"
         self.template.write_text(json.dumps({"env": {"EXISTING": "keep"}, "theme": "dark"}))
         proxy.CLAUDE.parent.mkdir()
@@ -54,6 +56,15 @@ class ClientSettingsTest(unittest.TestCase):
         proxy.save_json(proxy.T3, settings)
         proxy.apply()
         self.assertEqual(proxy.read_json(proxy.PROFILE)["claude_binary"], original)
+
+    def test_opencode_reads_private_connection_files_until_disabled(self):
+        proxy.apply()
+        self.assertEqual(proxy.OPENCODE_URL.read_text(), "https://host.example:8317/v1")
+        self.assertEqual(proxy.OPENCODE_KEY.read_text(), "private-client-key")
+        self.assertEqual(proxy.OPENCODE_KEY.stat().st_mode & 0o777, 0o600)
+        proxy.disable()
+        self.assertFalse(proxy.OPENCODE_URL.exists())
+        self.assertFalse(proxy.OPENCODE_KEY.exists())
 
     def test_disabled_profile_stays_disabled_after_dotfiles_apply(self):
         proxy.apply()

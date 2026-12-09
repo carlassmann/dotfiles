@@ -7,6 +7,23 @@
     "auto": true,
     "buffer": 20000
   },
+  "providers": {
+    "claude-proxy": {
+      "name": "Shared Claude accounts",
+      "canonical": "anthropic",
+      "settings": {
+        "baseURL": "{file:~/.cli-proxy-api/opencode-url}",
+        "apiKey": "{file:~/.cli-proxy-api/opencode-key}"
+      },
+      "package": "@opencode/ai/providers/anthropic",
+      "models": {
+        "claude-opus-5-5": {},
+        "claude-sonnet-5-5": {},
+        "claude-haiku-5-5": {},
+        "claude-fable-5-2": {}
+      }
+    }
+  },
   "plugins": [
     "./plugins/compaction-budget"
   ]
