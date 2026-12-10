@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-subscription-usage",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.js"
+  }
+}

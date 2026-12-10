@@ -29,6 +29,7 @@ links=(
   "agents/opencode/AGENTS.md:$HOME/.config/opencode/AGENTS.md"
   "agents/opencode/opencode.json:$HOME/.config/opencode/opencode.json"
   "agents/opencode/plugins/compaction-budget:$HOME/.config/opencode/plugins/compaction-budget"
+  "agents/opencode/plugins/subscription-usage:$HOME/.config/opencode/plugins/subscription-usage"
   "agents/opencode/package.json:$HOME/.config/opencode/package.json"
   "agents/opencode/skills:$HOME/.config/opencode/skills"
 )
