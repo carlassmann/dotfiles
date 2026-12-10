@@ -251,6 +251,14 @@ install_t3code_services() {
   echo "✓ t3code-watchdog.timer, t3code-update.timer"
 }
 
+# The server part imports @opencode/plugin; the desktop part loads only a prebuilt bundle
+build_opencode_plugins() {
+  command -v bun >/dev/null 2>&1 || return 0
+  local plugin="$DOTFILES_DIR/agents/opencode/plugins/subscription-usage"
+  (cd "$plugin" && bun install --frozen-lockfile >/dev/null && bun run build >/dev/null) &&
+    echo "✓ opencode subscription-usage plugin built"
+}
+
 ensure_secrets_file() {
   mkdir -p "$HOME/.config/secrets"
   touch "$HOME/.config/secrets/env"
@@ -280,6 +288,7 @@ link_scripts scripts/bin
 [ "$OS" = Darwin ] || link_scripts linux/bin
 seed_hex_settings
 [ "$OS" = Darwin ] || install_t3code_services
+build_opencode_plugins
 
 ensure_secrets_file
 
