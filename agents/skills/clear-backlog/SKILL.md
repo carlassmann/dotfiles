@@ -1,0 +1,62 @@
+---
+name: clear-backlog
+description: Drive a repository's open pull requests and issues to zero. Triage them in batches of 10 with one-line decisions, get the user's approval per batch, then merge, close, or delegate root-cause fixes until each PR has merged. Use when the user wants to clear, burn down, or get rid of a PR or issue backlog, or asks to merge or close everything open.
+---
+
+# Clear backlog
+
+Goal: every open PR merged or closed, every issue fixed, closed or turned into a clear task. The user decides, you prepare and execute. Never merge, close or post anything a batch didn't approve.
+
+Briefs live next to this file. Fill in the placeholders once per repo and save the filled copies under `~/.cache/clear-backlog/<repo>/`, with verdict files and a pending-fixers list; agents read them from there.
+
+Read the repo's AGENTS.md first: its push, PR, signoff, merge-queue and issue rules apply to you and to every agent you start.
+
+## 1. Scope
+
+List open PRs by author (`gh pr list --json number,author,isDraft,createdAt,mergeStateStatus`). Ask whose PRs count (bots, the user, named teammates) if it isn't clear. Leave other humans' PRs out unless asked, and treat the user's own drafts as work in progress. Oldest first.
+
+## 2. Triage, 10 at a time
+
+Start one read-only agent per batch with `triage-pr.md` (PRs) or `triage-issue.md` (issues), filled in. Name overlaps you already know in the task (duplicate PRs, a PR that should reuse a merged mechanism, a related open PR). Run two batches in parallel at most.
+
+Verdicts:
+- PRs: MERGE, FIX (with the exact required change), CLOSE (with what happens to the linked issue), plus risk low/med/high.
+- Issues: FIXED, DUP, STALE (close), BOT (ready to fix), HUMAN (one exact question), REWRITE (what it should say).
+
+The bar is the user's: a good system set up properly, not the smallest slice. A fix that papers over a symptom is FIX or CLOSE, never MERGE. Two PRs solving one problem: keep one and fold the other in.
+
+## 3. Present the batch
+
+A table, one row per item: number as a markdown link to the PR or issue (`[#N](https://github.com/<owner/repo>/pull/N)`), what changes for users, verdict, and for FIX the required change. Finish one batch (every item merged, closed, handed to a fixer or explicitly held) before presenting the next; triage the next batch in the background at most. Mark high risk and one-way doors (schema fields, stored enum values, migrations, public API) explicitly; they need the user's explicit yes. Ask: "batch N ok, or name what to change". Don't act before the answer.
+
+## 4. Execute an approved batch
+
+- **MERGE:** confirm the current head has the repo's required signoff, then `gh pr merge N --auto --squash --match-head-commit <sha>`. A draft gets `gh pr ready` first. A failed or stale signoff becomes a small FIX (rerun, re-sign).
+- **CLOSE:** close with a short, signed comment giving the reason. Reword or close the linked issue as the verdict says; edit the issue body rather than adding a comment when the direction changes.
+- **FIX:** start one implementation agent per PR, in its own worktree, with `fix-brief.md` and the exact required change. Unrelated PRs never share an agent. PRs touching the same files run one after the other.
+
+Throttle: count running agents and the local check queue before starting more. Rate limits and a saturated test queue cost more than waiting. Keep a pending list on disk and start the next fixer when one finishes.
+
+## 5. Shepherd
+
+- Agents often end their turn while checks or reviewers run. Nudge: "don't end your turn while a check runs; continue to <next step>".
+- After a rate limit, resume each failed agent with where it left off.
+- Children can't watch PRs. Check merge state yourself when notified, and re-queue a PR the merge queue ejected (merge main, re-sign, re-enable auto-merge). Investigate repeated ejections by the same test as a flake on main, not the PR's fault.
+- Turn auto-merge off on a PR whose last change no reviewer has seen, or whose review hasn't converged.
+
+## 6. Review convergence
+
+Four review rounds without both reviewers approving means the design is wrong, not that one more guard is missing. Stop patching. The agent reports:
+- what the reviewer still finds,
+- the design tension behind the repeated findings,
+- the root-cause redesign that ends them.
+
+Then decide, following the user's rules:
+- Prefer the redesign, in the same PR. No follow-up PRs or issues for gaps in the PR's own scope.
+- Never accept a dispute while one reviewer still scores low, and never ask reviewers to downgrade findings.
+- Typical fixes: one source of truth instead of derived state; a stored field written where the event happens, instead of scanning history; a server-side state machine instead of client timing; one shared rule instead of copies per surface.
+- Give a redesign to a fresh agent when the old one carries many rounds of context. The review count restarts.
+
+## 7. Report
+
+Short status after each batch and when asked: merged, closed, FIX in progress (round, head, what it waits on), decisions needed. Note backlog growth (new PRs per day) when it outpaces clearing, and offer to fix the source: the bot or pipeline that opens them.
