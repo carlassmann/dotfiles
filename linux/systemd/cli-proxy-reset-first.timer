@@ -3,8 +3,8 @@ Description=Refresh Claude account routing priorities
 
 [Timer]
 OnBootSec=30s
-OnUnitActiveSec=60s
-AccuracySec=5s
+OnUnitActiveSec=10min
+AccuracySec=30s
 Unit=cli-proxy-reset-first.service
 
 [Install]

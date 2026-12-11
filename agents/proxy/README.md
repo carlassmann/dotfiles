@@ -9,14 +9,14 @@ Child sessions inherit the account binding.
 ## Prefer the earliest weekly reset
 
 The host ranks available Claude accounts by their next weekly reset. A user
-timer refreshes the priorities every minute through CLIProxyAPI's management
-API. Fill-first routing then selects the highest priority for new sessions and
+timer refreshes the priorities every ten minutes through CLIProxyAPI's management
+API. Anthropic rate-limits its usage endpoint (HTTP 429) when polled more often. Fill-first routing then selects the highest priority for new sessions and
 failovers. Exhausted 5-hour or weekly quotas rank below usable accounts.
 Existing session and subagent bindings stay pinned until failover or expiry.
 Changing priorities does not move a live conversation to another account.
 
 ```sh
-agent-proxy reset-first --enable    # apply priorities and enable minute refreshes
+agent-proxy reset-first --enable    # apply priorities and refresh every ten minutes
 agent-proxy reset-first --dry-run   # inspect the current preference without writes
 agent-proxy reset-first --disable   # stop refreshes and restore original priorities
 systemctl --user status cli-proxy-reset-first.timer
@@ -26,8 +26,9 @@ journalctl --user -u cli-proxy-reset-first
 `agent-proxy host` installs the timer on new hosts. Existing hosts enable it
 once with the command above. MacBook clients use the host's account selection
 automatically. No account login, proxy restart, or client change is needed.
-Missing, invalid, stale or failed quota reads leave the previous priorities
-unchanged. Only enabled Claude credentials are ranked; other providers, quota
+When Anthropic refuses a usage read, the host uses the rate-limit headers
+CLIProxyAPI recorded from the account's last request. Missing, invalid, stale or
+failed quota reads leave the previous priorities unchanged. Only enabled Claude credentials are ranked; other providers, quota
 cooldowns, and overage settings are preserved. Original priorities are saved
 privately in `~/.cli-proxy-api/routing-priorities.json` for rollback.
 
@@ -154,7 +155,9 @@ token through CLIProxyAPI's management `api-call`, bypassing routing. A 1-token
 reply would start the window too, but usage reporting ignores it and T3 would show
 no reset time. Started windows are also recorded in `~/.cli-proxy-api/warmup.json`
 because usage can lag behind.
-Warm-ups skip disabled accounts, non-Claude accounts, and accounts that have
+Warm-ups read usage the same way, falling back to the recorded headers, so a
+rate-limited usage endpoint doesn't stop them. An account whose recorded 5h window
+has expired counts as idle and is warmed up. Warm-ups skip disabled accounts, non-Claude accounts, and accounts that have
 exhausted their weekly quota. `agent-proxy host` installs both timers.
 
 ```sh

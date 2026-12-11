@@ -124,7 +124,8 @@ class WarmupTest(unittest.TestCase):
         self.windows = {"busy": self.now + proxy.WINDOW_SECONDS - 300, "idle": None, "idle-too": None}
         self.weekly = {}
         self.started = []
-        accounts = [{"provider": "claude", "auth_index": key, "email": key} for key in self.windows]
+        self.rate_limited = False
+        accounts = [{"provider": "claude", "auth_index": key, "email": key, "quota": self.recorded(key)} for key in self.windows]
         accounts += [{"provider": "claude", "auth_index": "off", "disabled": True},
                      {"provider": "codex", "auth_index": "other"}]
         self.enterContext(patch.object(proxy, "management", return_value={"files": accounts}))
@@ -133,9 +134,23 @@ class WarmupTest(unittest.TestCase):
         self.next_run = self.enterContext(patch.object(proxy, "next_scheduled_warmup", return_value=None))
 
     def account_usage(self, key):
+        if self.rate_limited:
+            raise OSError("usage lookup failed with HTTP 429")
         reset = self.windows[key]
         five_hour = {"resets_at": proxy.datetime.fromtimestamp(reset).astimezone().isoformat()} if reset else None
         return {"five_hour": five_hour, "seven_day": self.weekly.get(key)}
+
+    def recorded(self, key):
+        """Headers CLIProxyAPI kept: busy's window is current, idle's expired an hour ago, idle-too has none."""
+        if key == "idle-too":
+            return None
+        five_hour = self.windows["busy"] if key == "busy" else self.now - 3600
+        return {"signals": {
+            "Anthropic-Ratelimit-Unified-5h-Reset": str(int(five_hour)),
+            "Anthropic-Ratelimit-Unified-5h-Utilization": "0.2",
+            "Anthropic-Ratelimit-Unified-7d-Reset": str(int(self.now + 86400)),
+            "Anthropic-Ratelimit-Unified-7d-Utilization": "0.3",
+        }}
 
     def start_window(self, key):
         self.started.append(key)
@@ -175,6 +190,20 @@ class WarmupTest(unittest.TestCase):
         }
         self.assertEqual(proxy.warmup(), 0)
         self.assertEqual(self.started, ["idle-too"])
+
+    def test_rate_limited_usage_falls_back_to_recorded_headers(self):
+        self.rate_limited = True
+        self.assertEqual(proxy.warmup(follow=True), 1)
+        # idle-too has no recorded headers, so its state is unknown and it is left alone.
+        self.assertEqual(self.started, ["idle"])
+
+    def test_recorded_weekly_limit_blocks_warmup(self):
+        self.rate_limited = True
+        accounts = proxy.management.return_value["files"]
+        signals = accounts[1]["quota"]["signals"]
+        signals["Anthropic-Ratelimit-Unified-7d-Status"] = "rejected"
+        proxy.warmup()
+        self.assertNotIn("idle", self.started)
 
 
 if __name__ == "__main__":

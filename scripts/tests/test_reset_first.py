@@ -55,6 +55,7 @@ class ManagementIntegrationTest(unittest.TestCase):
         self.windows = {"late": usage(4), "early": usage(1)}
         self.writes = []
         self.fail = None
+        self.rate_limited = None
 
     def management(self, path, body=None, method=None):
         if path == '/auth-files':
@@ -62,6 +63,8 @@ class ManagementIntegrationTest(unittest.TestCase):
         if path == '/api-call':
             if body['auth_index'] == self.fail:
                 return {"status_code": 401, "body": '{}'}
+            if body['auth_index'] == self.rate_limited:
+                return {"status_code": 429, "body": '{}'}
             return {"status_code": 200, "body": json.dumps(self.windows[body['auth_index']])}
         self.assertEqual((path, method), ('/auth-files/fields', 'PATCH'))
         self.assertEqual(set(body), {'name', 'priority'})
@@ -90,6 +93,23 @@ class ManagementIntegrationTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 proxy.reset_first()
             self.assertEqual(self.writes, [])
+
+    def test_rate_limited_account_ranks_by_recorded_headers(self):
+        now = datetime.now(timezone.utc).timestamp()
+        self.accounts[0]["quota"] = {"signals": {
+            "Anthropic-Ratelimit-Unified-7d-Reset": str(int(now + 4 * 86400)),
+            "Anthropic-Ratelimit-Unified-7d-Utilization": "0.5",
+        }}
+        self.rate_limited = 'late'
+        with patch.object(proxy, 'management', self.management), patch.object(proxy, 'run'):
+            proxy.reset_first()
+        self.assertEqual({x['name']: x['priority'] for x in self.accounts}, {"late": 1, "early": 2, "other": 50})
+
+    def test_rate_limited_account_without_recorded_headers_changes_nothing(self):
+        self.rate_limited = 'late'
+        with patch.object(proxy, 'management', self.management), self.assertRaises(OSError):
+            proxy.reset_first()
+        self.assertEqual(self.writes, [])
 
 
 if __name__ == '__main__':

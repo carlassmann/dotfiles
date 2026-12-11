@@ -121,10 +121,9 @@ def reset_first(dry_run=False, enable=False, disable=False):
         if not accounts:
             print("No enabled Claude accounts to rank.")
             return
-        snapshots = []
-        for account in accounts:
-            snapshots.append((account, account_usage(account["auth_index"])))
-        ranked = reset_first_priorities(snapshots, datetime.now(timezone.utc).timestamp())
+        now = datetime.now(timezone.utc).timestamp()
+        snapshots = [(account, usage_snapshot(account, now)) for account in accounts]
+        ranked = reset_first_priorities(snapshots, now)
         if not dry_run:
             original = state.setdefault("original", {})
             for account in accounts:
@@ -389,6 +388,38 @@ def account_usage(auth_index):
     return json.loads(body)
 
 
+def recorded_usage(account, now):
+    """Rebuild the usage shape from the rate-limit headers CLIProxyAPI kept from the account's last request."""
+    signals = (account.get("quota") or {}).get("signals") or {}
+    if not signals:
+        return None
+
+    def window(key):
+        try:
+            reset = float(signals[f"Anthropic-Ratelimit-Unified-{key}-Reset"])
+            utilization = float(signals[f"Anthropic-Ratelimit-Unified-{key}-Utilization"])
+        except (KeyError, ValueError):
+            return None
+        if reset <= now:
+            return None
+        rejected = signals.get(f"Anthropic-Ratelimit-Unified-{key}-Status") == "rejected"
+        return {"utilization": 100 if rejected else min(utilization * 100, 100),
+                "resets_at": datetime.fromtimestamp(reset, timezone.utc).isoformat()}
+
+    return {"five_hour": window("5h"), "seven_day": window("7d")}
+
+
+def usage_snapshot(account, now):
+    """Ask Anthropic for the account's usage; when it refuses, as it does with HTTP 429, use what the proxy recorded."""
+    try:
+        return account_usage(account["auth_index"])
+    except OSError:
+        recorded = recorded_usage(account, now)
+        if recorded is None:
+            raise
+        return recorded
+
+
 def reset_epoch(window):
     resets_at = window.get("resets_at")
     return datetime.fromisoformat(resets_at).timestamp() if resets_at else None
@@ -431,7 +462,7 @@ def warmup(follow=False):
     for account in accounts:
         key = account["auth_index"]
         try:
-            usage = account_usage(key)
+            usage = usage_snapshot(account, now)
             weekly = usage.get("seven_day") or {}
             weekly_reset = reset_epoch(weekly)
             if (weekly.get("utilization") or 0) >= 100 and (weekly_reset is None or weekly_reset > now):
@@ -490,7 +521,7 @@ def main():
     routing = commands.add_parser("reset-first", help="Prefer available accounts whose weekly limits reset soonest")
     modes = routing.add_mutually_exclusive_group()
     modes.add_argument("--dry-run", action="store_true", help="Show ranking without changing priorities")
-    modes.add_argument("--enable", action="store_true", help="Apply ranking and refresh it every minute")
+    modes.add_argument("--enable", action="store_true", help="Apply ranking and refresh it every ten minutes")
     modes.add_argument("--disable", action="store_true", help="Stop refreshes and restore original priorities")
     args = parser.parse_args()
     if args.command == "host":
