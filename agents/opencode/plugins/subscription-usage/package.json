@@ -1,0 +1,24 @@
+{
+  "name": "dotfiles-subscription-usage",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./tui": "./tui.js",
+    "./rpc": "./rpc.js",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.5.0"
+  },
+  "devDependencies": {
+    "solid-js": "^1.9.0",
+    "typescript": "^5",
+    "vite": "^7",
+    "vite-plugin-solid": "^2.11"
+  },
+  "scripts": {
+    "build": "vite build",
+    "check": "tsc -p ."
+  }
+}
