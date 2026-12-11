@@ -17,10 +17,10 @@
       },
       "package": "@opencode/ai/providers/anthropic",
       "models": {
-        "claude-opus-5-5": {},
-        "claude-sonnet-5-5": {},
-        "claude-haiku-5-5": {},
-        "claude-fable-5-2": {}
+        "claude-opus-5-5": { "limit": { "input": 270000 } },
+        "claude-sonnet-5-5": { "limit": { "input": 270000 } },
+        "claude-haiku-5-5": { "limit": { "input": 270000 } },
+        "claude-fable-5-2": { "limit": { "input": 270000 } }
       }
     }
   },
@@ -28,5 +28,45 @@
     "./plugins/compaction-budget",
     "./plugins/subscription-usage",
     "./plugins/pr-sessions"
-  ]
+  ],
+  "mcp": {
+    "servers": {
+      "syntwin": {
+        "type": "remote",
+        "url": "https://backend.syntwin.ai/api/mcp"
+      },
+      "gmail-work": {
+        "type": "remote",
+        "url": "https://gmailmcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.config/google-mcp/work/client_id}",
+          "client_secret": "{file:~/.config/google-mcp/work/client_secret}"
+        }
+      },
+      "drive-work": {
+        "type": "remote",
+        "url": "https://drivemcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.config/google-mcp/work/client_id}",
+          "client_secret": "{file:~/.config/google-mcp/work/client_secret}"
+        }
+      },
+      "gmail-personal": {
+        "type": "remote",
+        "url": "https://gmailmcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.config/google-mcp/personal/client_id}",
+          "client_secret": "{file:~/.config/google-mcp/personal/client_secret}"
+        }
+      },
+      "drive-personal": {
+        "type": "remote",
+        "url": "https://drivemcp.googleapis.com/mcp/v1",
+        "oauth": {
+          "client_id": "{file:~/.config/google-mcp/personal/client_id}",
+          "client_secret": "{file:~/.config/google-mcp/personal/client_secret}"
+        }
+      }
+    }
+  }
 }
