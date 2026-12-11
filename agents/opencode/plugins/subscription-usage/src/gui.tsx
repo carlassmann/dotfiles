@@ -1,14 +1,10 @@
 import { createSignal, For, Show } from "solid-js";
 import {
-  Command,
   ComposerPill,
-  MenuItem,
-  Panel,
   Plugin,
   Style,
   type ComposerPillTone,
   type ComposerPillView,
-  type PanelTab,
 } from "@opencode/plugin/gui";
 import { SubscriptionUsage } from "../rpc.js";
 import { duration, isAheadOfPace, isRunning, percentLeft, percentTimeLeft } from "../format.js";
@@ -29,7 +25,6 @@ type Card = { id: string; title: string; segments: Segment[] };
 
 const REFRESH_MS = 60_000;
 const CLOCK_TICK_MS = 30_000;
-const PANEL_TAB = "main";
 const WINDOW_TITLES: Record<string, string> = { "5h": "Session", week: "Weekly", monthly: "Monthly" };
 
 export default Plugin.define({
@@ -37,7 +32,6 @@ export default Plugin.define({
     const [report, setReport] = createSignal<UsageReport>();
     const [error, setError] = createSignal<string>();
     const [now, setNow] = createSignal(Date.now());
-    const panelKey = `${ctx.id}:${PANEL_TAB}`;
 
     async function refresh(fresh = false) {
       try {
@@ -46,11 +40,6 @@ export default Plugin.define({
       } catch (cause) {
         setError(String((cause as Error)?.message ?? cause));
       }
-    }
-
-    function openPanel() {
-      const session = ctx.sessions.current();
-      if (session) ctx.layout.open(panelKey, session, { tab: "select", background: true });
     }
 
     const left = (window: UsageWindow) => percentLeft(window, now()) as number | null;
@@ -128,63 +117,20 @@ export default Plugin.define({
           title: "Subscription usage",
         };
       },
-      menu: (input) => (
-        <div class="subscription-usage" data-compact="">
-          <UsageSections />
-          <div class="subscription-usage__header">
-            <span>{updatedText()}</span>
-            <ctx.ui.Button
-              size="small"
-              variant="ghost"
-              onClick={() => {
-                input.close();
-                openPanel();
-              }}
-            >
-              Open panel
-            </ctx.ui.Button>
-          </div>
-        </div>
-      ),
-    });
-
-    const tab: PanelTab = { id: PANEL_TAB, title: "Usage", closable: "compact" };
-    ctx.add(Panel, {
-      id: PANEL_TAB,
-      region: "side",
-      width: 420,
-      list: (input) => (input.open.includes(PANEL_TAB) ? [tab] : []),
-      render: () => <UsagePanel />,
-    });
-
-    ctx.add(MenuItem, (): MenuItem => ({ menu: "session.panel", id: "open", title: "Subscription usage", icon: "status", run: openPanel }));
-
-    ctx.add(Command, () => ({
-      id: "open",
-      title: "Show subscription usage",
-      keywords: "quota limits claude chatgpt usage",
-      slash: { name: "subs" },
-      run: () => {
-        openPanel();
-        void refresh(true);
-      },
-    }));
-
-    const updatedText = () => (report() ? `Updated ${duration(now() - report()!.generatedAt)} ago` : "Loading…");
-
-    function UsagePanel() {
-      return (
+      menu: () => (
         <div class="subscription-usage">
+          <UsageSections />
           <div class="subscription-usage__header">
             <span>{updatedText()}</span>
             <ctx.ui.Button size="small" variant="ghost" onClick={() => void refresh(true)}>
               Refresh
             </ctx.ui.Button>
           </div>
-          <UsageSections />
         </div>
-      );
-    }
+      ),
+    });
+
+    const updatedText = () => (report() ? `Updated ${duration(now() - report()!.generatedAt)} ago` : "Loading…");
 
     function UsageSections() {
       return (

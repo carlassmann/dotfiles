@@ -1,38 +1,45 @@
 .subscription-usage {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 12px;
-  font-size: 13px;
-  overflow-y: auto;
+  gap: 12px;
+  padding: 8px;
+  min-width: 300px;
+  font-size: 12px;
 }
 
 .subscription-usage__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: 11px;
   opacity: 0.7;
 }
 
 .subscription-usage section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .subscription-usage h3 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
 }
 
 .subscription-usage__card {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
-  border-radius: 10px;
+}
+
+.subscription-usage__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .subscription-usage__title {
@@ -41,18 +48,22 @@
 
 .subscription-usage__total strong {
   margin-right: 4px;
-  font-size: 26px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .subscription-usage__total span {
   opacity: 0.6;
 }
 
+.subscription-usage__heading .subscription-usage__detail {
+  margin-left: auto;
+}
+
 .subscription-usage__segments {
   display: flex;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .subscription-usage__segment {
@@ -65,8 +76,8 @@
 
 .subscription-usage__bar {
   position: relative;
-  height: 26px;
-  border-radius: 6px;
+  height: 16px;
+  border-radius: 4px;
   overflow: hidden;
   background: repeating-linear-gradient(
     135deg,
@@ -102,8 +113,9 @@
 .subscription-usage__amount {
   position: absolute;
   top: 50%;
-  left: 8px;
+  left: 6px;
   transform: translateY(-50%);
+  font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -112,7 +124,7 @@
   display: flex;
   justify-content: space-between;
   gap: 4px;
-  font-size: 11px;
+  font-size: 10px;
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
 }
@@ -127,78 +139,14 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .subscription-usage__detail {
-  font-size: 12px;
+  font-size: 11px;
   opacity: 0.7;
 }
 
 .subscription-usage__error {
   margin: 0;
   color: #d64545;
-}
-
-/* Pill popover: the same cards, title, total and regain on one line. */
-.subscription-usage[data-compact] {
-  gap: 12px;
-  padding: 8px;
-  min-width: 300px;
-  font-size: 12px;
-}
-
-.subscription-usage[data-compact] section {
-  gap: 4px;
-}
-
-.subscription-usage[data-compact] h3 {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.6;
-}
-
-.subscription-usage[data-compact] .subscription-usage__card {
-  padding: 0;
-  border: 0;
-}
-
-.subscription-usage[data-compact] .subscription-usage__heading {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__total strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.subscription-usage[data-compact] .subscription-usage__heading .subscription-usage__detail {
-  margin-left: auto;
-  font-size: 11px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__segments {
-  margin-top: 2px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__bar {
-  height: 16px;
-  border-radius: 4px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__amount {
-  left: 6px;
-  font-size: 10px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__caption {
-  font-size: 10px;
-}
-
-.subscription-usage[data-compact] .subscription-usage__header {
-  font-size: 11px;
 }
