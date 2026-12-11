@@ -1,0 +1,12 @@
+[install]
+# The plugin SDK must match the installed OpenCode release, which is often younger than a
+# global minimumReleaseAge allows. Every other dependency still waits.
+minimumReleaseAgeExcludes = [
+  "@opencode/plugin",
+  "@opencode/ai",
+  "@opencode/client",
+  "@opencode/protocol",
+  "@opencode/schema",
+  "@opencode/theme",
+  "@opencode/util",
+]
