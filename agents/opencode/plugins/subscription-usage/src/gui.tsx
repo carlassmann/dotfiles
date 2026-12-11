@@ -6,7 +6,6 @@ import {
   Panel,
   Plugin,
   Style,
-  type ComposerPillRow,
   type ComposerPillTone,
   type ComposerPillView,
   type PanelTab,
@@ -114,18 +113,6 @@ export default Plugin.define({
       return `Claude ${leftText(left(session))} left · ${duration(session.resetsAt! - now())}`;
     }
 
-    function itemRow(sectionID: string, item: UsageItem): ComposerPillRow {
-      const windows = item.windows.map((window) => `${window.label} ${leftText(left(window))}`);
-      const amounts = windows.length ? `${windows.join(" · ")} left` : undefined;
-      return {
-        id: `${sectionID}:${item.id}`,
-        label: `${item.next ? "▶ " : ""}${sectionID === "claude" ? item.label : `${section(sectionID)?.title}: ${item.label}`}`,
-        detail: [amounts, sectionID === "opencode" ? item.detail : undefined].filter(Boolean).join(" · "),
-        tone: worstTone(item.windows),
-        run: openPanel,
-      };
-    }
-
     ctx.add(Style, css);
 
     ctx.add(ComposerPill, {
@@ -135,15 +122,30 @@ export default Plugin.define({
         if (!current) return error() ? { label: "Usage unavailable", tone: "warning", run: () => void refresh(true) } : undefined;
         const claude = section("claude");
         const next = claude?.items.find((item) => item.next) ?? claude?.items[0];
-        const rows = current.sections.flatMap((candidate) => candidate.items.map((item) => itemRow(candidate.id, item)));
-        rows.push({ id: "open", label: "Open usage panel", icon: "status", run: openPanel });
         return {
           label: next ? claudePillLabel(next) : "Usage",
           tone: next ? worstTone(next.windows) : undefined,
-          title: `Subscription usage · updated ${duration(now() - current.generatedAt)} ago`,
-          rows,
+          title: "Subscription usage",
         };
       },
+      menu: (input) => (
+        <div class="subscription-usage" data-compact="">
+          <UsageSections />
+          <div class="subscription-usage__header">
+            <span>{updatedText()}</span>
+            <ctx.ui.Button
+              size="small"
+              variant="ghost"
+              onClick={() => {
+                input.close();
+                openPanel();
+              }}
+            >
+              Open panel
+            </ctx.ui.Button>
+          </div>
+        </div>
+      ),
     });
 
     const tab: PanelTab = { id: PANEL_TAB, title: "Usage", closable: "compact" };
@@ -168,15 +170,25 @@ export default Plugin.define({
       },
     }));
 
+    const updatedText = () => (report() ? `Updated ${duration(now() - report()!.generatedAt)} ago` : "Loading…");
+
     function UsagePanel() {
       return (
         <div class="subscription-usage">
           <div class="subscription-usage__header">
-            <span>{report() ? `Updated ${duration(now() - report()!.generatedAt)} ago` : "Loading…"}</span>
+            <span>{updatedText()}</span>
             <ctx.ui.Button size="small" variant="ghost" onClick={() => void refresh(true)}>
               Refresh
             </ctx.ui.Button>
           </div>
+          <UsageSections />
+        </div>
+      );
+    }
+
+    function UsageSections() {
+      return (
+        <>
           <Show when={error()}>{(message) => <p class="subscription-usage__error">{message()}</p>}</Show>
           <For each={report()?.sections ?? []}>
             {(current) => (
@@ -195,7 +207,7 @@ export default Plugin.define({
               </section>
             )}
           </For>
-        </div>
+        </>
       );
     }
 
@@ -203,18 +215,20 @@ export default Plugin.define({
       const regain = () => nextRegain(props.card.segments);
       return (
         <div class="subscription-usage__card">
-          <div class="subscription-usage__title">{props.card.title}</div>
-          <div class="subscription-usage__total">
-            <strong>{leftText(pooledLeft(props.card.segments))}</strong>
-            <span>left</span>
+          <div class="subscription-usage__heading">
+            <div class="subscription-usage__title">{props.card.title}</div>
+            <div class="subscription-usage__total">
+              <strong>{leftText(pooledLeft(props.card.segments))}</strong>
+              <span>left</span>
+            </div>
+            <Show when={regain()}>
+              {(next) => (
+                <div class="subscription-usage__detail">
+                  ↻ +{Math.round(next().percent)}% in {next().in}
+                </div>
+              )}
+            </Show>
           </div>
-          <Show when={regain()}>
-            {(next) => (
-              <div class="subscription-usage__detail">
-                ↻ +{Math.round(next().percent)}% in {next().in}
-              </div>
-            )}
-          </Show>
           <div class="subscription-usage__segments">
             <For each={props.card.segments}>{(segment) => <SegmentView segment={segment} />}</For>
           </div>

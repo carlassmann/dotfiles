@@ -117,7 +117,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.subscription-usage__name {
+.subscription-usage__caption > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.subscription-usage__caption > .subscription-usage__name {
+  flex-shrink: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -131,4 +138,67 @@
 .subscription-usage__error {
   margin: 0;
   color: #d64545;
+}
+
+/* Pill popover: the same cards, title, total and regain on one line. */
+.subscription-usage[data-compact] {
+  gap: 12px;
+  padding: 8px;
+  min-width: 300px;
+  font-size: 12px;
+}
+
+.subscription-usage[data-compact] section {
+  gap: 4px;
+}
+
+.subscription-usage[data-compact] h3 {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.subscription-usage[data-compact] .subscription-usage__card {
+  padding: 0;
+  border: 0;
+}
+
+.subscription-usage[data-compact] .subscription-usage__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__total strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.subscription-usage[data-compact] .subscription-usage__heading .subscription-usage__detail {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__segments {
+  margin-top: 2px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__bar {
+  height: 16px;
+  border-radius: 4px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__amount {
+  left: 6px;
+  font-size: 10px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__caption {
+  font-size: 10px;
+}
+
+.subscription-usage[data-compact] .subscription-usage__header {
+  font-size: 11px;
 }
