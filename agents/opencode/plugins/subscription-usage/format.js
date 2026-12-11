@@ -1,9 +1,35 @@
+export function isRunning(window, now = Date.now()) {
+  return Boolean(window.resetsAt) && window.resetsAt > now;
+}
+
+/** Percent of the window still available, or null when unknown. A window that has reset is full. */
+export function percentLeft(window, now = Date.now()) {
+  if (!isRunning(window, now)) return 100;
+  if (window.limited) return 0;
+  return window.percent === null ? null : Math.max(0, 100 - window.percent);
+}
+
+/** Percent of the window's time still to go; usage left below this runs out before the reset. */
+export function percentTimeLeft(window, now = Date.now()) {
+  if (!isRunning(window, now) || !window.windowSeconds) return null;
+  return Math.min(100, ((window.resetsAt - now) / (window.windowSeconds * 1000)) * 100);
+}
+
+/** True when usage outpaces the clock: less left than time left. */
+export function isAheadOfPace(window, now = Date.now()) {
+  const left = percentLeft(window, now);
+  const timeLeft = percentTimeLeft(window, now);
+  return left !== null && timeLeft !== null && left < timeLeft;
+}
+
 /** One-line text for a window, shared by the TUI and the desktop panel. */
-export function windowText({ percent, resetsAt, limited }, now = Date.now()) {
-  if (!resetsAt) return "unknown";
-  if (resetsAt <= now) return "reset, starts on next use";
-  const used = limited ? "LIMIT" : percent === null ? "?" : `${Math.round(percent)}%`;
-  return `${used} · resets ${clock(resetsAt, now)} (in ${duration(resetsAt - now)})`;
+export function windowText(window, now = Date.now()) {
+  if (!window.resetsAt) return "unknown";
+  if (!isRunning(window, now)) return "100% left, starts on next use";
+  const left = percentLeft(window, now);
+  const amount = window.limited ? "LIMIT" : left === null ? "? left" : `${Math.round(left)}% left`;
+  const pace = isAheadOfPace(window, now) ? " · using faster than it resets" : "";
+  return `${amount} · resets ${clock(window.resetsAt, now)} (in ${duration(window.resetsAt - now)})${pace}`;
 }
 
 export function formatReport(report, now = Date.now()) {
@@ -32,6 +58,6 @@ export function duration(milliseconds) {
   const minutes = Math.max(0, Math.round(milliseconds / 60_000));
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours}h${String(minutes % 60).padStart(2, "0")}m`;
+  if (hours < 24) return `${hours}h${String(minutes % 60).padStart(2, "0")}m`;
   return `${Math.floor(hours / 24)}d${hours % 24}h`;
 }

@@ -8,9 +8,11 @@ const PROXY_PROFILE = join(homedir(), ".cli-proxy-api/client.json");
 const LOCAL_PROXY_URL = "http://127.0.0.1:8317";
 // Written by `agent-proxy reset-first` on the proxy host; knows weekly resets of idle accounts.
 const ROUTING_PRIORITIES = join(homedir(), ".cli-proxy-api/routing-priorities.json");
+const HOUR_SECONDS = 3600;
+const WINDOW_SECONDS = { "5h": 5 * HOUR_SECONDS, week: 7 * 24 * HOUR_SECONDS, monthly: 30 * 24 * HOUR_SECONDS };
 
 /**
- * @typedef {{ label: string, percent: number | null, resetsAt: number | null, limited: boolean }} UsageWindow
+ * @typedef {{ label: string, windowSeconds: number, percent: number | null, resetsAt: number | null, limited: boolean }} UsageWindow
  * @typedef {{ id: string, label: string, next?: boolean, detail?: string, windows: UsageWindow[] }} UsageItem
  * @typedef {{ id: string, title: string, error?: string, items: UsageItem[] }} UsageSection
  * @typedef {{ generatedAt: number, sections: UsageSection[] }} UsageReport
@@ -68,12 +70,13 @@ function claudeAccount(account, rankedWeeklyReset, isNext, now) {
   const signal = (name) => signals[`Anthropic-Ratelimit-Unified-${name}`];
   const window = (label, key) => ({
     label,
+    windowSeconds: WINDOW_SECONDS[label],
     percent: finiteOrNull(Number(signal(`${key}-Utilization`)) * 100),
     resetsAt: finiteOrNull(Number(signal(`${key}-Reset`)) * 1000),
     limited: signal(`${key}-Status`) === "rejected",
   });
   let week = window("week", "7d");
-  if (!(week.resetsAt > now) && rankedWeeklyReset > now) week = { label: "week", percent: null, resetsAt: rankedWeeklyReset, limited: false };
+  if (!(week.resetsAt > now) && rankedWeeklyReset > now) week = { label: "week", windowSeconds: WINDOW_SECONDS.week, percent: null, resetsAt: rankedWeeklyReset, limited: false };
   const observedAt = Date.parse(account.quota?.observed_at ?? "");
   return {
     id: account.name,
@@ -94,6 +97,7 @@ async function chatgptItems(credential) {
     .filter(Boolean)
     .map((window) => ({
       label: window.limit_window_seconds >= 86_400 ? "week" : `${Math.round(window.limit_window_seconds / 3600)}h`,
+      windowSeconds: window.limit_window_seconds,
       percent: window.used_percent,
       resetsAt: window.reset_at * 1000,
       limited: Boolean(usage.rate_limit.limit_reached),
@@ -112,12 +116,16 @@ async function opencodeItems(credential, now) {
   const items = [
     { id: "spend", label: "spend", detail: `today ${dollars(spend.today)} · 7d ${dollars(spend.week)} · 30d ${dollars(spend.month)}`, windows: [] },
   ];
-  const goWindows = Object.entries(go?.usage ?? {}).map(([label, meter]) => ({
-    label: label === "rolling" ? "5h" : label,
-    percent: meter.percent,
-    resetsAt: Date.parse(meter.resetsAt),
-    limited: meter.status === "rate-limited",
-  }));
+  const goWindows = Object.entries(go?.usage ?? {}).map(([name, meter]) => {
+    const label = { rolling: "5h", weekly: "week" }[name] ?? name;
+    return {
+      label,
+      windowSeconds: WINDOW_SECONDS[label] ?? WINDOW_SECONDS.monthly,
+      percent: meter.percent,
+      resetsAt: Date.parse(meter.resetsAt),
+      limited: meter.status === "rate-limited",
+    };
+  });
   if (goWindows.length) items.push({ id: "go", label: "Go", windows: goWindows });
   return { title: `OpenCode (${credential.metadata?.orgName ?? "console"})`, items };
 }

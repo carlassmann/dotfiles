@@ -1,7 +1,7 @@
 .subscription-usage {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   padding: 12px;
   font-size: 13px;
   overflow-y: auto;
@@ -14,72 +14,115 @@
   opacity: 0.7;
 }
 
-.subscription-usage h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  opacity: 0.7;
-}
-
-.subscription-usage__item {
+.subscription-usage section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 8px;
 }
 
-.subscription-usage__label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
+.subscription-usage h3 {
+  margin: 0;
+  font-size: 14px;
   font-weight: 500;
 }
 
-.subscription-usage__badge {
-  padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: 11px;
-  opacity: 0.7;
+.subscription-usage__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 10px;
 }
 
-.subscription-usage__window {
-  display: grid;
-  grid-template-columns: 36px 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 8px;
-  align-items: center;
+.subscription-usage__title {
+  opacity: 0.8;
 }
 
-.subscription-usage__window-label {
-  grid-row: span 2;
-  opacity: 0.7;
+.subscription-usage__total strong {
+  margin-right: 4px;
+  font-size: 26px;
+  font-weight: 500;
+}
+
+.subscription-usage__total span {
+  opacity: 0.6;
+}
+
+.subscription-usage__segments {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.subscription-usage__segment {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .subscription-usage__bar {
-  height: 6px;
-  border-radius: 3px;
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  position: relative;
+  height: 26px;
+  border-radius: 6px;
   overflow: hidden;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, currentColor 6%, transparent) 0 4px,
+    color-mix(in srgb, currentColor 12%, transparent) 4px 8px
+  );
 }
 
-.subscription-usage__bar > div {
-  height: 100%;
-  border-radius: 3px;
-  background: #3fa34d;
+.subscription-usage__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, currentColor 28%, transparent);
 }
 
-.subscription-usage__bar[data-tone="warning"] > div {
-  background: #d99a00;
+.subscription-usage__segment[data-tone="warning"] .subscription-usage__fill {
+  background: color-mix(in srgb, #d99a00 55%, transparent);
 }
 
-.subscription-usage__bar[data-tone="danger"] > div {
-  background: #d64545;
+.subscription-usage__segment[data-tone="danger"] .subscription-usage__fill {
+  background: color-mix(in srgb, #d64545 60%, transparent);
 }
 
-.subscription-usage__window-text,
+/* Time still to go in the window: a fill shorter than this marker runs out before the reset. */
+.subscription-usage__marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: currentColor;
+}
+
+.subscription-usage__amount {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  transform: translateY(-50%);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.subscription-usage__caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.subscription-usage__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .subscription-usage__detail {
   font-size: 12px;
   opacity: 0.7;
