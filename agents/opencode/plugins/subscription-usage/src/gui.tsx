@@ -46,7 +46,7 @@ export default Plugin.define({
     }
 
     const isActive = (window: UsageWindow) => window.resetsAt !== null && window.resetsAt > now();
-    const usedPercent = (window: UsageWindow) => (window.limited ? 100 : isActive(window) ? (window.percent ?? 0) : 0);
+    const usedPercent = (window: UsageWindow) => !isActive(window) ? 0 : window.limited ? 100 : (window.percent ?? 0);
     const tone = (percent: number): ComposerPillTone | undefined =>
       percent >= 90 ? "danger" : percent >= 70 ? "warning" : undefined;
     const section = (id: string) => report()?.sections.find((candidate) => candidate.id === id);
