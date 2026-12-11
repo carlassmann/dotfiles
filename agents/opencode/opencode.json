@@ -26,6 +26,7 @@
   },
   "plugins": [
     "./plugins/compaction-budget",
-    "./plugins/subscription-usage"
+    "./plugins/subscription-usage",
+    "./plugins/pr-sessions"
   ]
 }

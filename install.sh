@@ -30,6 +30,7 @@ links=(
   "agents/opencode/opencode.json:$HOME/.config/opencode/opencode.json"
   "agents/opencode/plugins/compaction-budget:$HOME/.config/opencode/plugins/compaction-budget"
   "agents/opencode/plugins/subscription-usage:$HOME/.config/opencode/plugins/subscription-usage"
+  "agents/opencode/plugins/pr-sessions:$HOME/.config/opencode/plugins/pr-sessions"
   "agents/opencode/package.json:$HOME/.config/opencode/package.json"
   "agents/opencode/skills:$HOME/.config/opencode/skills"
 )
@@ -251,12 +252,14 @@ install_t3code_services() {
   echo "✓ t3code-watchdog.timer, t3code-update.timer"
 }
 
-# The server part imports @opencode/plugin; the desktop part loads only a prebuilt bundle
+# Server parts import @opencode/plugin; desktop parts load only a prebuilt bundle
 build_opencode_plugins() {
   command -v bun >/dev/null 2>&1 || return 0
-  local plugin="$DOTFILES_DIR/agents/opencode/plugins/subscription-usage"
-  (cd "$plugin" && bun install >/dev/null && bun run build >/dev/null) &&
-    echo "✓ opencode subscription-usage plugin built"
+  local plugin
+  for plugin in subscription-usage pr-sessions; do
+    (cd "$DOTFILES_DIR/agents/opencode/plugins/$plugin" && bun install >/dev/null && bun run build >/dev/null) &&
+      echo "✓ opencode $plugin plugin built"
+  done
 }
 
 ensure_secrets_file() {
