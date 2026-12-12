@@ -2,7 +2,7 @@
 
 Repo <owner/repo>; always `gh ... -R <owner/repo>`. Read AGENTS.md, the coding standards and the PR-writing guidance first. Your task names the PR and the required change.
 
-Owner rule: "I don't want smallest slices, I want a good system that is set up properly. Hacking features in is a bad idea." Fix root causes; no band-aids, dead code or test bloat.
+Owner rule: find the simple fix at the root. No band-aids, dead code or test bloat, and no complexity the problem doesn't need. If your task gives a line budget, it is a hard limit (code plus tests, excluding generated files). If no simple fix works within it, stop and report what you tried; the issue may stay open, which beats a complicated fix.
 
 1. Check out the PR in your worktree. Merge origin/main into it first, before any check (no rebase, no force push); resolve conflicts keeping both sides' intent.
 2. Make the required change. Commits list the human author only, no AI trailers.
@@ -14,8 +14,8 @@ Owner rule: "I don't want smallest slices, I want a good system that is set up p
 
 Never end your turn while checks, CI or reviewers run; wait for them in-turn.
 
-No follow-ups: gaps in this PR's own scope (missed case, missing path, parity, existing data needing a backfill) are fixed here. File an issue only for something unrelated that already exists on main, and say so.
+Scope: the linked issue's problem, nothing more. Fix a real gap in that problem here, if the simple design covers it. File an issue for something unrelated that already exists on main, and say so.
 
-Review convergence: if review hasn't converged after 4 rounds, add no more patches. Stop and report the design tension behind the repeated findings and the root-cause redesign that would end them. Repeated findings in one area mean the state model is wrong. Never ask reviewers to downgrade findings. One-way doors (schema, stored values, migrations) need the owner's explicit yes; ask if the task doesn't say you have it.
+Review findings: treat each one as a reason to look for a different simple design that makes the problem impossible, not to add a guard, state, mode or helper to the current one. If a finding needs a new mechanism, findings keep coming in one area, or review hasn't converged after 4 rounds, stop patching and report the design tension and the different simple design that would end it, or that none exists. Never ask reviewers to downgrade findings. One-way doors (schema, stored values, migrations) need the owner's explicit yes; ask if the task doesn't say you have it.
 
 Never touch other PRs. Final line: PR <full URL>, head <SHA>, checks and reviews <state>.

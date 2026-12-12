@@ -23,7 +23,9 @@ Verdicts:
 - PRs: MERGE, FIX (with the exact required change), CLOSE (with what happens to the linked issue), plus risk low/med/high.
 - Issues: FIXED, DUP, STALE (close), BOT (ready to fix), HUMAN (one exact question), REWRITE (what it should say).
 
-The bar is the user's: a good system set up properly, not the smallest slice. A fix that papers over a symptom is FIX or CLOSE, never MERGE. Two PRs solving one problem: keep one and fold the other in.
+The bar is the user's: a simple fix at the root. A fix that papers over a symptom is FIX or CLOSE, never MERGE. Two PRs solving one problem: keep one and fold the other in.
+
+Size the PR against its problem. Say where its lines go (code, tests, patches, migrations), and name the simplest design that would fix the issue. A PR far larger than that design is CLOSE with a small rebuild and a line budget, or CLOSE with the issue left open when no simple fix exists: a bug isn't worth any amount of complexity.
 
 ## 3. Present the batch
 
@@ -46,13 +48,13 @@ Throttle: count running agents and the local check queue before starting more. R
 
 ## 6. Review convergence
 
-Four review rounds without both reviewers approving means the design is wrong, not that one more guard is missing. Stop patching. The agent reports:
+A review finding is a reason to look for a different simple design that makes the problem impossible, not to add one more guard to the current one. Findings that keep coming, or a fix that needs a new mechanism, mean the design is wrong; at the latest after four rounds, stop patching. The agent reports:
 - what the reviewer still finds,
 - the design tension behind the repeated findings,
-- the root-cause redesign that ends them.
+- a different simple design that ends them, or that none exists.
 
 Then decide, following the user's rules:
-- Prefer the redesign, in the same PR. No follow-up PRs or issues for gaps in the PR's own scope.
+- Prefer the simpler redesign. With no simple design, drop that part or close the PR and leave the issue open; never ship the complicated one.
 - Never accept a dispute while one reviewer still scores low, and never ask reviewers to downgrade findings.
 - Typical fixes: one source of truth instead of derived state; a stored field written where the event happens, instead of scanning history; a server-side state machine instead of client timing; one shared rule instead of copies per surface.
 - Give a redesign to a fresh agent when the old one carries many rounds of context. The review count restarts.
