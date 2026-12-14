@@ -37,8 +37,10 @@ has_process_inside() {
   awk -v dir="$1" '$0 == dir || index($0, dir "/") == 1 { found = 1 } END { exit !found }' <<<"$process_dirs"
 }
 
+# Commits and checkouts only: any `git status`, including T3's polling, rewrites
+# the index, and uncommitted edits already keep a worktree as dirty.
 last_git_activity() {
-  stat -c %Y "$1/index" "$1/HEAD" "$1/logs/HEAD" 2>/dev/null | sort -n | tail -1
+  stat -c %Y "$1/HEAD" "$1/logs/HEAD" 2>/dev/null | sort -n | tail -1
 }
 
 skip_reason() {
@@ -47,7 +49,7 @@ skip_reason() {
   [[ -e "$admin_dir/locked" ]] && { echo "locked"; return; }
   idle_days=$(((now - $(last_git_activity "$admin_dir")) / 86400))
   ((idle_days >= min_age_days)) || { echo "active ${idle_days}d ago"; return; }
-  [[ -z "$(git -C "$worktree" status --porcelain 2>/dev/null)" ]] || { echo "dirty"; return; }
+  [[ -z "$(git -C "$worktree" --no-optional-locks status --porcelain 2>/dev/null)" ]] || { echo "dirty"; return; }
   has_process_inside "$worktree" && { echo "process inside"; return; }
   [[ -n "$(git -C "$worktree" for-each-ref --count=1 --contains HEAD)" ]] || { echo "unreferenced commits"; return; }
   return 0
