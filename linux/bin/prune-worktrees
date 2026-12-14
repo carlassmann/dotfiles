@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Removes git worktrees nobody uses anymore, so agent worktrees (T3, OpenCode,
+# work) don't fill the disk, or RAM when they land on the /tmp tmpfs. Keeps any
+# worktree that is locked, dirty, has a process inside, holds commits no ref
+# contains, or saw git activity within --min-age-days. Branches stay.
+# Run daily by prune-worktrees.timer.
+set -euo pipefail
+
+usage() {
+  echo "usage: prune-worktrees [--dry-run] [--min-age-days N] [repo...]"
+  echo "repos default to ~/Developer/* and /tmp/opencode/*"
+}
+
+dry_run=false
+min_age_days=2
+repos=()
+while (($#)); do
+  case "$1" in
+    --dry-run) dry_run=true ;;
+    --min-age-days) min_age_days=$2; shift ;;
+    -h | --help) usage; exit 0 ;;
+    *) repos+=("$1") ;;
+  esac
+  shift
+done
+
+if ((${#repos[@]} == 0)); then
+  for git_dir in "$HOME"/Developer/*/.git /tmp/opencode/*/.git; do
+    if [[ -d "$git_dir" ]]; then repos+=("${git_dir%/.git}"); fi
+  done
+fi
+
+process_dirs=$(find /proc/[0-9]*/cwd -maxdepth 0 -printf '%l\n' 2>/dev/null | sort -u || true)
+now=$(date +%s)
+
+has_process_inside() {
+  awk -v dir="$1" '$0 == dir || index($0, dir "/") == 1 { found = 1 } END { exit !found }' <<<"$process_dirs"
+}
+
+last_git_activity() {
+  stat -c %Y "$1/index" "$1/HEAD" "$1/logs/HEAD" 2>/dev/null | sort -n | tail -1
+}
+
+skip_reason() {
+  local worktree=$1 admin_dir idle_days
+  admin_dir=$(git -C "$worktree" rev-parse --absolute-git-dir 2>/dev/null) || { echo "unreadable"; return; }
+  [[ -e "$admin_dir/locked" ]] && { echo "locked"; return; }
+  idle_days=$(((now - $(last_git_activity "$admin_dir")) / 86400))
+  ((idle_days >= min_age_days)) || { echo "active ${idle_days}d ago"; return; }
+  [[ -z "$(git -C "$worktree" status --porcelain 2>/dev/null)" ]] || { echo "dirty"; return; }
+  has_process_inside "$worktree" && { echo "process inside"; return; }
+  [[ -n "$(git -C "$worktree" for-each-ref --count=1 --contains HEAD)" ]] || { echo "unreferenced commits"; return; }
+  return 0
+}
+
+removed=0
+for repo in "${repos[@]}"; do
+  git -C "$repo" worktree prune
+  main=$(git -C "$repo" worktree list --porcelain | sed -n '1s/^worktree //p')
+  while read -r worktree; do
+    [[ "$worktree" == "$main" ]] && continue
+    reason=$(skip_reason "$worktree")
+    if [[ -n "$reason" ]]; then
+      echo "keep   $worktree ($reason)"
+    elif $dry_run; then
+      echo "would remove $worktree"
+    elif git -C "$repo" worktree remove "$worktree"; then
+      echo "remove $worktree"
+      removed=$((removed + 1))
+    fi
+  done < <(git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p')
+done
+echo "removed $removed worktrees"

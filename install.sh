@@ -252,6 +252,15 @@ install_t3code_services() {
   echo "✓ t3code-watchdog.timer, t3code-update.timer"
 }
 
+install_prune_worktrees_timer() {
+  local unit_dir="$HOME/.config/systemd/user"
+  mkdir -p "$unit_dir"
+  install -m 644 "$DOTFILES_DIR"/linux/systemd/prune-worktrees.{service,timer} "$unit_dir/"
+  systemctl --user daemon-reload
+  systemctl --user enable --now prune-worktrees.timer 2>/dev/null
+  echo "✓ prune-worktrees.timer"
+}
+
 # Server parts import @opencode/plugin; desktop parts load only a prebuilt bundle
 build_opencode_plugins() {
   command -v bun >/dev/null 2>&1 || return 0
@@ -291,6 +300,7 @@ link_scripts scripts/bin
 [ "$OS" = Darwin ] || link_scripts linux/bin
 seed_hex_settings
 [ "$OS" = Darwin ] || install_t3code_services
+[ "$OS" = Darwin ] || install_prune_worktrees_timer
 build_opencode_plugins
 
 ensure_secrets_file

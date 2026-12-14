@@ -26,6 +26,7 @@ Optimize for readability. Prefer descriptive names and small functions over comm
 
 ## Tooling
 
+- Worktrees and repo clones: never create them under `/tmp` (incl. `/tmp/opencode`), even when the harness suggests it for temp files. `/tmp` is a RAM tmpfs here; a syntwin-mono worktree takes ~4 GB of it. Use the harness's worktree tool (OpenCode: `tools.opencode.worktree_create`) or `work create`; otherwise put them under `~/.cache/worktrees/<repo>/<name>`. Remove a worktree once its work merged or was abandoned. `prune-worktrees` (daily timer) removes clean, idle ones.
 - `work slot`: run expensive jobs (tests, typechecks, builds, E2E, benchmarks) as `work slot -- <command>`, in every project, so parallel agents on this machine take turns instead of overloading it. No setup; `work slot status` shows who holds and waits; see `work slot --help`. Dev servers and watchers stay outside. Wrap agent-browser calls too: `work slot browser --key <session> --handoff-pid-file "$XDG_RUNTIME_DIR/agent-browser/<session>.pid" -- agent-browser --session <session> ...` (on macOS, drop `--handoff-pid-file`).
 - SynTwin's package scripts already queue through its repository-owned `ci:queue` (`bun run ci:queue 2` on this machine); run them normally, not through `work slot`. Each machine, including `botzl`, configures its own queue independently.
 

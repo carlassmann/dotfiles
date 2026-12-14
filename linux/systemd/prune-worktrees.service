@@ -1,0 +1,8 @@
+[Unit]
+Description=Remove clean git worktrees idle for 2+ days
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=%h/.local/bin/prune-worktrees
