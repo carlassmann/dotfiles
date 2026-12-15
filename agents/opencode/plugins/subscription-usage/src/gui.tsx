@@ -17,7 +17,7 @@ type UsageWindow = {
   resetsAt: number | null;
   limited: boolean;
 };
-type UsageItem = { id: string; label: string; next?: boolean; detail?: string; windows: UsageWindow[] };
+type UsageItem = { id: string; label: string; next?: boolean; detail?: string; today?: string; windows: UsageWindow[] };
 type UsageSection = { id: string; title: string; error?: string; items: UsageItem[] };
 type UsageReport = { generatedAt: number; sections: UsageSection[] };
 type Segment = { id: string; label?: string; next?: boolean; window: UsageWindow };
@@ -95,27 +95,53 @@ export default Plugin.define({
       return { percent: (100 - percent) / segments.length, in: duration(soonest.window.resetsAt! - now()) };
     }
 
-    function claudePillLabel(account: UsageItem) {
-      const session = account.windows.find((window) => window.label === "5h");
-      if (!session) return "Claude";
-      if (!running(session)) return "Claude 100% left";
-      return `Claude ${leftText(left(session))} left · ${duration(session.resetsAt! - now())}`;
+    function planPill(name: string, plan?: UsageItem): ComposerPillView {
+      const windows = plan?.windows ?? [];
+      const primary = windows.find((window) => window.label === "5h") ?? windows[0];
+      if (!primary?.resetsAt) return { label: `${name} usage unavailable` };
+      const reset = running(primary) ? ` · ${duration(primary.resetsAt - now())}` : "";
+      const period = primary.label === "5h" ? "" : ` ${primary.label}`;
+      return { label: `${name}${period} ${leftText(left(primary))} left${reset}`, tone: worstTone(windows) };
+    }
+
+    function providerPill(provider?: string): ComposerPillView {
+      switch (provider) {
+        case "openai":
+          return planPill("ChatGPT", section("chatgpt")?.items.find((item) => item.id === "plan"));
+        case "opencode-go":
+          return planPill("Go", section("opencode")?.items.find((item) => item.id === "go"));
+        case "opencode": {
+          const today = section("opencode")?.items.find((item) => item.id === "spend")?.today;
+          return { label: today ? `OpenCode ${today} today` : "OpenCode usage unavailable" };
+        }
+        case "claude-proxy": {
+          const accounts = section("claude")?.items ?? [];
+          if (accounts.length <= 1) return planPill("Claude", accounts[0]);
+          // Routing priority predicts new sessions, not the account pinned to this one.
+          const segments = accounts.flatMap((item) =>
+            item.windows.filter((window) => window.label === "5h" && window.resetsAt).map((window) => ({ id: item.id, window })),
+          );
+          const percent = pooledLeft(segments);
+          if (percent === null) return { label: "Claude pool usage unavailable" };
+          const regain = nextRegain(segments);
+          return {
+            label: `Claude pool ${leftText(percent)} left${regain ? ` · ${regain.in}` : ""}`,
+            tone: percent <= 10 ? "danger" : undefined,
+          };
+        }
+        default:
+          return { label: "Usage" };
+      }
     }
 
     ctx.add(Style, css);
 
     ctx.add(ComposerPill, {
       id: "usage",
-      show: (): ComposerPillView | undefined => {
+      show: ({ screen }): ComposerPillView | undefined => {
         const current = report();
         if (!current) return error() ? { label: "Usage unavailable", tone: "warning", run: () => void refresh(true) } : undefined;
-        const claude = section("claude");
-        const next = claude?.items.find((item) => item.next) ?? claude?.items[0];
-        return {
-          label: next ? claudePillLabel(next) : "Usage",
-          tone: next ? worstTone(next.windows) : undefined,
-          title: "Subscription usage",
-        };
+        return { ...providerPill(screen.composer.model()?.providerID), title: "Subscription usage" };
       },
       menu: () => (
         <div class="subscription-usage">

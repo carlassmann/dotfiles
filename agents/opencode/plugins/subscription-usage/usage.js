@@ -13,7 +13,7 @@ const WINDOW_SECONDS = { "5h": 5 * HOUR_SECONDS, week: 7 * 24 * HOUR_SECONDS, mo
 
 /**
  * @typedef {{ label: string, windowSeconds: number, percent: number | null, resetsAt: number | null, limited: boolean }} UsageWindow
- * @typedef {{ id: string, label: string, next?: boolean, detail?: string, windows: UsageWindow[] }} UsageItem
+ * @typedef {{ id: string, label: string, next?: boolean, detail?: string, today?: string, windows: UsageWindow[] }} UsageItem
  * @typedef {{ id: string, title: string, error?: string, items: UsageItem[] }} UsageSection
  * @typedef {{ generatedAt: number, sections: UsageSection[] }} UsageReport
  */
@@ -114,7 +114,7 @@ async function opencodeItems(credential, now) {
   ]);
   const spend = spendByRange(csv, credential.metadata?.accountID, now);
   const items = [
-    { id: "spend", label: "spend", detail: `today ${dollars(spend.today)} · 7d ${dollars(spend.week)} · 30d ${dollars(spend.month)}`, windows: [] },
+    { id: "spend", label: "spend", today: dollars(spend.today), detail: `today ${dollars(spend.today)} · 7d ${dollars(spend.week)} · 30d ${dollars(spend.month)}`, windows: [] },
   ];
   const goWindows = Object.entries(go?.usage ?? {}).map(([name, meter]) => {
     const label = { rolling: "5h", weekly: "week" }[name] ?? name;
