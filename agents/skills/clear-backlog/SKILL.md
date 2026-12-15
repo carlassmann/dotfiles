@@ -23,7 +23,7 @@ Verdicts:
 - PRs: MERGE, FIX (with the exact required change), CLOSE (with what happens to the linked issue), plus risk low/med/high.
 - Issues: FIXED, DUP, STALE (close), BOT (ready to fix), HUMAN (one exact question), REWRITE (what it should say).
 
-The bar is the user's: a simple fix at the root. A fix that papers over a symptom is FIX or CLOSE, never MERGE. Two PRs solving one problem: keep one and fold the other in.
+The bar is the user's: a simple fix at the root that fully closes its issue. A PR that fixes an issue only halfway is FIX or CLOSE, never MERGE as "an improvement". A fix that papers over a symptom is FIX or CLOSE, never MERGE. Two PRs solving one problem: keep one and fold the other in.
 
 Size the PR against its problem. Say where its lines go (code, tests, patches, migrations), and name the simplest design that would fix the issue. A PR far larger than that design is FIX with a rebuild in the same PR (new commits on its branch that replace the old approach, no force push) and a line budget, or CLOSE with the issue left open when no simple fix exists: a bug isn't worth any amount of complexity.
 
