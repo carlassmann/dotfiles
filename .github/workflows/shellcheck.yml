@@ -10,4 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck install.sh macos/defaults.sh linux/bin/*
-      - run: python3 -B -m unittest discover -s scripts/tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: node --test scripts/tests/*.test.js
+      - run: bun test scripts/tests

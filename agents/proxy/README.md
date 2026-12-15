@@ -34,7 +34,7 @@ privately in `~/.cli-proxy-api/routing-priorities.json` for rollback.
 
 ## Host, Linux
 
-Install Python 3, curl and Tailscale, and sign in to the tailnet. From this repo:
+Install Bun or Node.js 22+, tar, flock (util-linux) and Tailscale. Sign in to the tailnet. From this repo:
 
 ```sh
 ./install.sh
@@ -69,8 +69,8 @@ journalctl --user -u cli-proxy-api
 
 ## Client, MacBook or Linux
 
-Install the dotfiles, Python 3 and Tailscale. macOS `./install.sh --full` installs
-Python through Homebrew. Sign in to the same tailnet. With SSH access to the host:
+Install the dotfiles, Bun or Node.js 22+, and Tailscale. `./install.sh --full` installs
+both runtimes through mise. Sign in to the same tailnet. With SSH access to the host:
 
 ```sh
 ./install.sh
@@ -96,7 +96,7 @@ The host and tailnet connection must remain available while using it.
 `~/.cli-proxy-api/config.yaml`. Existing host configuration survives repeated
 setup. The pinned release is downloaded from GitHub and checked against its
 published SHA-256 checksum before installation. To upgrade, change `VERSION` in
-`scripts/bin/agent-proxy`, then run `agent-proxy host` and restart the service.
+`scripts/proxy/agent.js`, then run `agent-proxy host` and restart the service.
 
 `~/.cli-proxy-api/client.json` holds this machine's role, URL and keys. OAuth
 credentials stay in `~/.cli-proxy-api/accounts/` on the host. Generated files are

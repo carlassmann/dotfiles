@@ -22,6 +22,8 @@ Never create stacked pull requests. Every PR targets the default branch (`main`)
 
 ## Code
 
+Prefer TypeScript, then JavaScript, over other languages for new code and scripts.
+
 Optimize for readability. Prefer descriptive names and small functions over comments; code should show WHAT it does. Add a comment only to explain WHY, when that isn't obvious.
 
 ## Tooling

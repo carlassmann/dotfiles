@@ -281,7 +281,7 @@ echo "🚀 linking dotfiles from $DOTFILES_DIR"
 
 link_all "${links[@]}"
 if [ -f "$HOME/.cli-proxy-api/client.json" ]; then
-  python3 "$DOTFILES_DIR/scripts/bin/agent-proxy" apply --template "$DOTFILES_DIR/agents/claude/settings.json"
+  "$DOTFILES_DIR/scripts/bin/agent-proxy" apply --template "$DOTFILES_DIR/agents/claude/settings.json"
 else
   link agents/claude/settings.json "$HOME/.claude/settings.json"
 fi
