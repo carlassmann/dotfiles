@@ -57,6 +57,10 @@
 	helper =
 	helper = !gh auth git-credential
 
+[hook "fresh-worktree"]
+	event = post-checkout
+	command = ~/Developer/dotfiles/git/fresh-worktree
+
 [filter "lfs"]
 	clean = git-lfs clean -- %f
 	smudge = git-lfs smudge -- %f

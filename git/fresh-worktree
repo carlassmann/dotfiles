@@ -1,0 +1,20 @@
+#!/bin/sh
+# post-checkout hook: when a new worktree starts behind the remote default
+# branch without commits of its own, fast-forward it. Worktree tools (T3,
+# OpenCode, work) branch from whatever local ref they find, which is often stale.
+previous_head=$1
+branch_checkout=$3
+null_sha=0000000000000000000000000000000000000000
+
+[ "$previous_head" = "$null_sha" ] && [ "$branch_checkout" = 1 ] || exit 0
+default_branch=$(git symbolic-ref -q --short refs/remotes/origin/HEAD) || exit 0
+
+timeout 20 git fetch -q origin "${default_branch#origin/}" 2>/dev/null || exit 0
+[ "$(git rev-parse HEAD)" = "$(git rev-parse "$default_branch")" ] && exit 0
+git merge-base --is-ancestor HEAD "$default_branch" || exit 0
+[ -z "$(git status --porcelain --untracked-files=no)" ] || exit 0
+
+stale_head=$(git rev-parse --short HEAD)
+git merge -q --ff-only "$default_branch" &&
+  echo >&2 "fresh-worktree: fast-forwarded new worktree from $stale_head to $default_branch"
+exit 0
