@@ -5,7 +5,7 @@ description: Drive a repository's open pull requests and issues to zero. Triage 
 
 # Clear backlog
 
-Goal: every open PR merged or closed, every issue fixed, closed or turned into a clear task. The user decides, you prepare and execute. Never merge, close or post anything a batch didn't approve.
+Goal: every eligible PR merged or closed, every issue fixed, closed or turned into a clear task. The user decides, you prepare and execute. Never merge, close or post anything a batch didn't approve.
 
 Briefs live next to this file. Fill in the placeholders once per repo and save the filled copies under `~/.cache/clear-backlog/<repo>/`, with verdict files and a pending-fixers list; agents read them from there.
 
@@ -15,7 +15,23 @@ Read the repo's AGENTS.md first: its push, PR, signoff, merge-queue and issue ru
 
 List open PRs by author (`gh pr list --json number,author,isDraft,createdAt,mergeStateStatus`). Ask whose PRs count (bots, the user, named teammates) if it isn't clear. Leave other humans' PRs out unless asked, and treat the user's own drafts as work in progress. Oldest first.
 
+Never consider another author's draft for merge, including bot drafts. Compare `author.login` with the user's confirmed GitHub login; if uncertain, skip the draft. Filter before filling batches of 10, including cached lists. Only the user's own drafts can be included with explicit approval. A draft can inform related work read-only.
+
+Recheck `gh pr view N --json author,isDraft,state` before acting, resuming, scheduling, marking ready or merging. If another author's PR becomes a draft, stop, cancel scheduled merge attempts and leave it to the author. Prior batch approval never overrides this. Reconsider only after the author marks it ready.
+
 ## 2. Triage, 10 at a time
+
+Group by proven cause before counting tickets. Before creating or updating an issue, search beyond the batch. Keep the issue that best describes the underlying failure, rewrite it around the user outcome, preserve distinct reproductions and decisions, and propose closing duplicates with links. Include the exact issues in the approval request. Similar symptoms alone are not proof.
+
+Read the original issue body, decisions and comments. State the single rule that should hold, what proves it, and what is out of scope. Examples are evidence, not a growing specification. If several patches compensate for the same design flaw, reconsider the design before sizing a fix. Prefer removing the cause to a minimal slice or an expanding list of exceptions.
+
+Before recommending a PR, ask: **What assumption makes this bug possible?** Explain the simplest complete correction in user terms. Use the same question when a review asks for another exception. Examples:
+
+- Three screens say "processing" after a failure. All assume "not ready" means "processing". Use the existing lifecycle once, then let each screen present it.
+- A missing conversation doesn't prove the owner added a contact. Omit unsupported attribution instead of storing new history that only helps future records.
+- A URL without filters doesn't mean "reset my preferences". Distinguish navigation from an explicit reset where preferences are owned, not in every link.
+
+Judge simplicity by how many assumptions and special cases disappear. A larger replacement can be simpler than a small patch.
 
 Start one read-only agent per batch with `triage-pr.md` (PRs) or `triage-issue.md` (issues), filled in. Name overlaps you already know in the task (duplicate PRs, a PR that should reuse a merged mechanism, a related open PR). Run two batches in parallel at most.
 
@@ -33,7 +49,7 @@ A table, one row per item: number as a markdown link to the PR or issue (`[#N](h
 
 ## 4. Execute an approved batch
 
-- **MERGE:** confirm the current head has the repo's required signoff, then `gh pr merge N --auto --squash --match-head-commit <sha>`. A draft gets `gh pr ready` first. A failed or stale signoff becomes a small FIX (rerun, re-sign).
+- **MERGE:** confirm the current head has the repo's required signoff, then `gh pr merge N --auto --squash --match-head-commit <sha>`. Only run `gh pr ready` for the user's own explicitly approved draft. A failed or stale signoff becomes a small FIX (rerun, re-sign).
 - **CLOSE:** close with a short, signed comment giving the reason. Reword or close the linked issue as the verdict says; edit the issue body rather than adding a comment when the direction changes.
 - **FIX:** start one implementation agent per PR, in its own worktree, with `fix-brief.md` and the exact required change. Unrelated PRs never share an agent. PRs touching the same files run one after the other.
 

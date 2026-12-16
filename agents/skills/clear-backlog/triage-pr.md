@@ -1,5 +1,9 @@
 # PR triage (read-only)
 
+Check `author.login` and `isDraft` live first. Skip drafts entirely unless authored by the user and explicitly in scope. This includes bot drafts. Return no verdict for skipped PRs.
+
+Read issue bodies and decisions, not just comments. Group related reports by proven cause across batches. State the rule the fix should restore. Reject partial fixes. If variants keep needing patches, compare replacing the flawed design with continuing to patch it. Recommend a complete simple design or hold; do not turn speculative cases into requirements.
+
 Repo: <owner/repo> (always `gh ... -R <owner/repo>`). Read code at origin/main in <checkout path> (`git fetch origin main`, `git show origin/main:<path>`). Do NOT check out, edit, commit, push, comment, label, close or merge anything.
 
 Goal: zero PR backlog. For each PR decide MERGE, FIX or CLOSE.

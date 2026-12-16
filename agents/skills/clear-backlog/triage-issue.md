@@ -1,5 +1,7 @@
 # Issue triage (read-only)
 
+Search beyond this batch for a common cause. For confirmed matches, name one canonical issue, its outcome and evidence to preserve, and duplicates to close. Different symptoms can share a cause; a shared area alone proves nothing. Keep speculative edge cases out of acceptance.
+
 Repo: <owner/repo> (always `gh ... -R <owner/repo>`). Read code at origin/main in <checkout path>. Do NOT check out, edit, comment, label or close anything. Read the repo's issue-writing guidance first, if it has one.
 
 Goal: shrink the time from finding a bug to fixing it by clearing the backlog. For each issue: `gh issue view N --comments`, check origin/main and recently merged PRs (`gh pr list --state merged --search "N"` and by keywords), then decide:
