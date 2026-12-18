@@ -8,6 +8,14 @@ const CACHE_MS = 60_000;
 export default Plugin.define({
   id: "dotfiles.subscription-usage",
   async setup(ctx) {
+    // Keep GPT-Live on the direct API key without exposing paid chat models alongside the pool.
+    await ctx.model.transform((editor) => {
+      if (!editor.list("chatgpt-proxy").length) return;
+      for (const model of editor.list("openai")) {
+        if (model.type === "chat" && !model.id.startsWith("gpt-live")) editor.remove("openai", model.id);
+      }
+    });
+
     let cached;
 
     async function activeCredential(integrationID) {

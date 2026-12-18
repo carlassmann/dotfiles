@@ -1,5 +1,5 @@
 [Unit]
-Description=Shared Claude account proxy
+Description=Claude Pool and ChatGPT Pool proxy
 After=network-online.target
 Wants=network-online.target
 

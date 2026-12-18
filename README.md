@@ -36,7 +36,7 @@ exec zsh
 
 Sign in: 1Password, `gh auth login`, `claude`, `codex`, `opencode auth login`, Wispr Flow, browsers.
 
-For shared Claude accounts across the tailnet, see [proxy setup](agents/proxy/README.md).
+For Claude Pool and ChatGPT Pool across the tailnet, see [proxy setup](agents/proxy/README.md).
 Run `agent-proxy host` on the Linux host and import its private profile with
 `agent-proxy client` on macOS or Linux. T3 Code shows the pooled accounts under Providers.
 

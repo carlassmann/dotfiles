@@ -7,7 +7,7 @@ import {
   type ComposerPillView,
 } from "@opencode/plugin/gui";
 import { SubscriptionUsage } from "../rpc.js";
-import { duration, isAheadOfPace, isRunning, percentLeft, percentTimeLeft } from "../format.js";
+import { averageLeft, duration, isAheadOfPace, isRunning, percentLeft, percentTimeLeft, usagePill } from "../format.js";
 import css from "./gui.css?inline";
 
 type UsageWindow = {
@@ -52,15 +52,10 @@ export default Plugin.define({
       if (percent !== null && percent <= 10) return "danger";
       return aheadOfPace(window) ? "warning" : undefined;
     };
-    const worstTone = (windows: UsageWindow[]) => {
-      const tones = windows.map(tone);
-      return tones.includes("danger") ? "danger" : tones.includes("warning") ? "warning" : undefined;
-    };
     const section = (id: string) => report()?.sections.find((candidate) => candidate.id === id);
 
-    // Claude groups its accounts per window, like T3; every other plan gets one card per window.
     function cards(current: UsageSection): Card[] {
-      if (current.id !== "claude") {
+      if (current.id !== "claude" && current.id !== "chatgpt-proxy") {
         return current.items.flatMap((item) =>
           item.windows.map((window) => ({
             id: `${item.id}:${window.label}`,
@@ -82,53 +77,37 @@ export default Plugin.define({
     }
 
     function pooledLeft(segments: Segment[]) {
-      const known = segments.map((segment) => left(segment.window)).filter((percent) => percent !== null);
-      return known.length ? known.reduce((sum, percent) => sum + percent, 0) / known.length : null;
+      return averageLeft(segments.map((segment) => segment.window), now());
     }
 
     function nextRegain(segments: Segment[]) {
       const soonest = segments
-        .filter((segment) => running(segment.window))
+        .filter((segment) => running(segment.window) && (left(segment.window) ?? 100) < 100)
         .sort((a, b) => a.window.resetsAt! - b.window.resetsAt!)[0];
       const percent = soonest && left(soonest.window);
       if (!soonest || percent === null || percent >= 100) return undefined;
-      return { percent: (100 - percent) / segments.length, in: duration(soonest.window.resetsAt! - now()) };
+      const known = segments.filter((segment) => left(segment.window) !== null);
+      return { percent: (100 - percent) / known.length, in: duration(soonest.window.resetsAt! - now()) };
     }
 
-    function planPill(name: string, plan?: UsageItem): ComposerPillView {
-      const windows = plan?.windows ?? [];
-      const primary = windows.find((window) => window.label === "5h") ?? windows[0];
-      if (!primary?.resetsAt) return { label: `${name} usage unavailable` };
-      const reset = running(primary) ? ` · ${duration(primary.resetsAt - now())}` : "";
-      const period = primary.label === "5h" ? "" : ` ${primary.label}`;
-      return { label: `${name}${period} ${leftText(left(primary))} left${reset}`, tone: worstTone(windows) };
+    function planPill(name: string, items: UsageItem[] = []): ComposerPillView {
+      return usagePill(name, items, now()) as ComposerPillView;
     }
 
     function providerPill(provider?: string): ComposerPillView {
       switch (provider) {
         case "openai":
-          return planPill("ChatGPT", section("chatgpt")?.items.find((item) => item.id === "plan"));
+          return planPill("ChatGPT", section("chatgpt")?.items);
+        case "chatgpt-proxy":
+          return planPill("ChatGPT Pool", section("chatgpt-proxy")?.items);
         case "opencode-go":
-          return planPill("Go", section("opencode")?.items.find((item) => item.id === "go"));
+          return planPill("Go", section("opencode")?.items.filter((item) => item.id === "go"));
         case "opencode": {
           const today = section("opencode")?.items.find((item) => item.id === "spend")?.today;
           return { label: today ? `OpenCode ${today} today` : "OpenCode usage unavailable" };
         }
-        case "claude-proxy": {
-          const accounts = section("claude")?.items ?? [];
-          if (accounts.length <= 1) return planPill("Claude", accounts[0]);
-          // Routing priority predicts new sessions, not the account pinned to this one.
-          const segments = accounts.flatMap((item) =>
-            item.windows.filter((window) => window.label === "5h" && window.resetsAt).map((window) => ({ id: item.id, window })),
-          );
-          const percent = pooledLeft(segments);
-          if (percent === null) return { label: "Claude pool usage unavailable" };
-          const regain = nextRegain(segments);
-          return {
-            label: `Claude pool ${leftText(percent)} left${regain ? ` · ${regain.in}` : ""}`,
-            tone: percent <= 10 ? "danger" : undefined,
-          };
-        }
+        case "claude-proxy":
+          return planPill("Claude Pool", section("claude")?.items);
         default:
           return { label: "Usage" };
       }
@@ -220,7 +199,7 @@ export default Plugin.define({
             <span class="subscription-usage__amount">{leftText(left(window()))}</span>
           </div>
           <div class="subscription-usage__caption">
-            <span class="subscription-usage__name">
+            <span class="subscription-usage__name" title={props.segment.label}>
               {props.segment.label}
               <Show when={props.segment.next}> ▶</Show>
             </span>

@@ -4,9 +4,38 @@ export function isRunning(window, now = Date.now()) {
 
 /** Percent of the window still available, or null when unknown. A window that has reset is full. */
 export function percentLeft(window, now = Date.now()) {
+  if (!window.resetsAt) return null;
   if (!isRunning(window, now)) return 100;
   if (window.limited) return 0;
   return window.percent === null ? null : Math.max(0, 100 - window.percent);
+}
+
+export function averageLeft(windows, now = Date.now()) {
+  const known = windows.map((window) => percentLeft(window, now)).filter((value) => value !== null);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+}
+
+export function usagePill(name, items, now = Date.now()) {
+  const windows = items.flatMap((item) => item.windows);
+  const labels = [...new Set(windows.map((window) => window.label))];
+  const parts = [];
+  let minimum = 100;
+  for (const label of labels) {
+    const left = averageLeft(windows.filter((window) => window.label === label), now);
+    if (left === null) continue;
+    minimum = Math.min(minimum, left);
+    parts.push(`${label} ${Math.round(left)}%`);
+  }
+  if (!parts.length) return { label: `${name} usage unavailable`, tone: "warning" };
+  const resets = windows.filter((window) => isRunning(window, now) && (percentLeft(window, now) ?? 100) < 100);
+  const next = resets.sort((a, b) => a.resetsAt - b.resetsAt)[0];
+  const reset = next ? ` · ↻ ${next.label} in ${duration(next.resetsAt - now)}` : "";
+  const missing = items.some((item) => !item.windows.length || item.windows.some((window) => percentLeft(window, now) === null));
+  const warning = missing || (items.length === 1 && windows.some((window) => isAheadOfPace(window, now)));
+  return {
+    label: `${name} left · ${parts.join(" · ")}${reset}${missing ? " · partial" : ""}`,
+    tone: minimum <= 10 ? "danger" : warning ? "warning" : undefined,
+  };
 }
 
 /** Percent of the window's time still to go; usage left below this runs out before the reset. */

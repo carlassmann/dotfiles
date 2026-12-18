@@ -1,12 +1,15 @@
 # opencode
 
-- `opencode.json` holds global opencode config.
+- `opencode.json` defaults to GPT-6.3 Astra in **ChatGPT Pool**. Select **Claude Pool**
+  for Claude. With the ChatGPT pool available, the subscription plugin hides direct
+  OpenAI chat models. GPT-Live uses the direct OpenAI API key.
 - `agent/` holds tracked custom opencode agents.
 - `package.json` provides dependencies for local extensions.
-- `plugins/subscription-usage` shows 5h and weekly windows of each shared Claude account,
-  ChatGPT plan windows, and OpenCode spend. The server part (`index.js`) collects them behind
+- `plugins/subscription-usage` shows 5h and weekly windows for each enabled shared Claude
+  and ChatGPT account, the direct ChatGPT plan, and OpenCode spend. The server collects them behind
   an RPC, cached for a minute. The TUI gets `/subs` (aliases `/quota`, `/limits`); Desktop gets
-  a pill above the composer whose popover shows what's left per window, with a marker for the
+  a pill showing the selected provider's remaining percentages and next reset. Pool percentages
+  average known accounts per window. The popover shows each account with a marker for the
   time left so usage outpacing the reset stands out.
   Claude numbers come from rate-limit headers CLIProxyAPI saw on real traffic, so they cost no
   extra Anthropic calls. Built-in `/usage` shows OpenCode workspace budgets per model.

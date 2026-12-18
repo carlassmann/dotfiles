@@ -1,4 +1,4 @@
-# Shared Claude accounts
+# Claude Pool and ChatGPT Pool
 
 CLIProxyAPI 8.1.0 runs on the Linux host. Local clients connect through localhost;
 remote clients use its Tailscale HTTPS URL. T3 Code reads the pool's quotas through its native
@@ -46,6 +46,12 @@ Repeat `agent-proxy login` for each Claude account. Choose a different account
 in the browser each time. The host keeps Claude's existing connection until the
 first account is present; successful login then applies the proxy settings.
 Start a new Claude session in T3 Code after connecting.
+
+Run `agent-proxy login chatgpt` on the host for each ChatGPT account.
+This uses Codex OAuth. OpenAI clients use the proxy API key from the private
+profile and `http://127.0.0.1:8317/v1` on the host or the profile URL plus
+`/v1` remotely. Check `/v1/models` for available model IDs. In OpenCode
+select **ChatGPT Pool** or **Claude Pool**. Warmup and weekly reset ranking are Claude-only.
 
 This machine's URL is https://cshed.tail360002.ts.net:8317.
 The dashboard is https://cshed.tail360002.ts.net:8317/management.html.

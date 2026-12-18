@@ -84,7 +84,7 @@ async function host() {
   run('tailscale', 'serve', '--bg', '--https=8317', localUrl)
   setTimer(true)
   apply()
-  console.log(`Dashboard: ${url}/management.html\nAdd each account: agent-proxy login`)
+  console.log(`Dashboard: ${url}/management.html\nAdd each account: agent-proxy login claude or agent-proxy login chatgpt`)
 }
 
 function client(path) {
@@ -115,7 +115,7 @@ const help = `Usage: agent-proxy COMMAND
   apply [--template PATH]      Reapply local settings
   status                       Check API and management access
   disable                      Disconnect without deleting accounts
-  login                        Log a Claude account into this host
+  login [claude|chatgpt]       Add an account on this host (default: claude)
   warmup [--follow]            Start idle windows now or follow a fresh window
   reset-first [--dry-run | --enable | --disable]
                                Rank by weekly reset, preview, enable timer or restore`
@@ -129,7 +129,10 @@ async function main([command, ...args]) {
   }
   const { values, positionals } = parseArgs({ args, options, allowPositionals: true })
   if (values.help || command === '--help' || command === '-h') return console.log(help)
-  if (positionals.length !== (command === 'client' ? 1 : 0) || Object.keys(values).length > 1) throw new Error(help)
+  const [provider = 'claude'] = positionals
+  if (command === 'login') {
+    if (positionals.length > 1 || !['claude', 'chatgpt', 'codex'].includes(provider)) throw new Error(help)
+  } else if (positionals.length !== (command === 'client' ? 1 : 0) || Object.keys(values).length > 1) throw new Error(help)
   switch (command) {
     case 'host': return host()
     case 'client': return client(positionals[0])
@@ -142,7 +145,8 @@ async function main([command, ...args]) {
   const profile = readJson(profilePath)
   if (profile.role !== 'host') throw new Error(`Run ${command} on the proxy host`)
   if (command === 'login') {
-    execFileSync(binary, ['--config', configPath, '--claude-login'], { stdio: 'inherit' })
+    const flag = provider === 'claude' ? '--claude-login' : '--codex-login'
+    execFileSync(binary, ['--config', configPath, flag], { stdio: 'inherit' })
     saveProfile({ ...readJson(profilePath), enabled: true })
     return apply()
   }
