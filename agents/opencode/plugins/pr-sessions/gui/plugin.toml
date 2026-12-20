@@ -1,0 +1,6 @@
+id = "pr-sessions"
+name = "Pull requests"
+version = "1.0.0"
+contract = "1.22"
+entry = "init.ts"
+capabilities = ["server-rpc"]

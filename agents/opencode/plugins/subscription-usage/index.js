@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin";
 import { SubscriptionUsage } from "./rpc.js";
 import { collectUsage } from "./usage.js";
+import { dashboard } from "./format.js";
 
 // Desktop windows and TUIs poll independently; one shared result keeps upstream calls rare.
 const CACHE_MS = 60_000;
@@ -28,15 +29,18 @@ export default Plugin.define({
       return collectUsage({ openai, opencode });
     }
 
+    function load(input) {
+      if (input?.fresh || !cached || Date.now() - cached.at >= CACHE_MS) {
+        const result = report();
+        cached = { at: Date.now(), result };
+        result.catch(() => { if (cached?.result === result) cached = undefined; });
+      }
+      return cached.result;
+    }
+
     await ctx.rpc.register(SubscriptionUsage, {
-      report: async (input) => {
-        const fresh = input?.fresh === true;
-        if (fresh || !cached || Date.now() - cached.at > CACHE_MS) {
-          cached = { at: Date.now(), result: report() };
-          cached.result.catch(() => (cached = undefined));
-        }
-        return cached.result;
-      },
+      report: load,
+      dashboard: async input => dashboard(await load(input)),
     });
   },
 });

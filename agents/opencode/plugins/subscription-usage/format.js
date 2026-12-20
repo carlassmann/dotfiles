@@ -34,7 +34,7 @@ export function usagePill(name, items, now = Date.now()) {
   const warning = missing || (items.length === 1 && windows.some((window) => isAheadOfPace(window, now)));
   return {
     label: `${name} left · ${parts.join(" · ")}${reset}${missing ? " · partial" : ""}`,
-    tone: minimum <= 10 ? "danger" : warning ? "warning" : undefined,
+    ...(minimum <= 10 ? { tone: "danger" } : warning ? { tone: "warning" } : {}),
   };
 }
 
@@ -49,6 +49,55 @@ export function isAheadOfPace(window, now = Date.now()) {
   const left = percentLeft(window, now);
   const timeLeft = percentTimeLeft(window, now);
   return left !== null && timeLeft !== null && left < timeLeft;
+}
+
+function accountWindow(item, window, now) {
+  const left = percentLeft(window, now);
+  const time = percentTimeLeft(window, now);
+  const elapsed = window.windowSeconds * 1000 - (window.resetsAt - now);
+  const early = time !== null && left !== null && left > 0 && left < time && elapsed >= 600_000
+    ? window.resetsAt - now - elapsed * left / (100 - left)
+    : 0;
+  return {
+    name: item.label,
+    next: item.next === true,
+    left,
+    time,
+    reset: isRunning(window, now) ? duration(window.resetsAt - now) : window.resetsAt ? "on next use" : null,
+    forecast: early >= 60_000 ? `May run out ${duration(early)} early` : null,
+  };
+}
+
+const planNames = { claude: "Claude pool", "chatgpt-proxy": "ChatGPT pool", chatgpt: "ChatGPT", opencode: "Go" };
+
+export function dashboard(report, now = Date.now()) {
+  return {
+    generatedAt: report.generatedAt,
+    sections: report.sections.map(({ id, title, items, error }) => {
+      const windows = items.flatMap(item => item.windows);
+      const groups = [...new Set(windows.map(w => w.label))].map(label => {
+        const matching = windows.filter(w => w.label === label);
+        const accounts = items.flatMap(item => item.windows.filter(w => w.label === label)
+          .map(w => accountWindow(item, w, now)));
+        const next = matching.filter(w => (percentLeft(w, now) ?? 100) < 100).sort((a,b) => a.resetsAt - b.resetsAt)[0];
+        const known = accounts.filter(account => account.left !== null).length;
+        const regain = next && matching.filter(w => w.resetsAt === next.resetsAt)
+          .reduce((sum, w) => sum + 100 - (percentLeft(w, now) ?? 100), 0) / known;
+        return {
+          label, accounts, left: averageLeft(matching, now),
+          regain: next && accounts.length > 1 ? `+${Math.round(regain)}% in ${duration(next.resetsAt - now)}` : null,
+        };
+      });
+      const plans = id === "opencode" ? items.filter(item => item.id === "go") : items;
+      return {
+        id, title, error: error ?? null, groups,
+        pill: usagePill(planNames[id] ?? title, plans, now),
+        today: items.find(item => item.id === "spend")?.today ?? null,
+        details: items.filter(item => !item.windows.length && item.detail).map(item => `${item.label} · ${item.detail}`),
+        partial: items.some(item => item.id !== "spend" && (!item.windows.length || item.windows.some(w => percentLeft(w, now) === null))),
+      };
+    }),
+  };
 }
 
 /** One-line text for a window, shared by the TUI and the desktop panel. */

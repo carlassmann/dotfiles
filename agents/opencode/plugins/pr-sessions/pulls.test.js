@@ -1,5 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { opensPullRequest, pullsOpenedInMessages, pullURLs, shouldArchive } from "./pulls.js";
+import { opensPullRequest, pullStatus, pullsOpenedInMessages, pullURLs, shouldArchive } from "./pulls.js";
+
+test("summarizes GitHub checks and legacy statuses without treating absent checks as passing", () => {
+  const status = (...checks) => pullStatus({ state: "OPEN", statusCheckRollup: checks }).ci;
+  expect(status()).toBe("");
+  expect(status({ state: "SUCCESS" }, { conclusion: "SKIPPED" })).toBe("passed");
+  expect(status({ status: "IN_PROGRESS", conclusion: "" })).toBe("pending");
+  expect(status({ state: "PENDING" }, { conclusion: "FAILURE" })).toBe("failed");
+  expect(pullStatus({ state: "OPEN", mergeable: "CONFLICTING", reviewDecision: "CHANGES_REQUESTED" })).toMatchObject({
+    conflict: true,
+    review: "CHANGES_REQUESTED",
+  });
+});
 
 const shellCall = (command, output) => ({
   type: "tool",
@@ -19,9 +31,12 @@ describe("pull requests a session opened", () => {
     expect(opensPullRequest("shell", { command: `jq 'select(.cmd|test("gh pr create"))' log.json` })).toBe(false);
     expect(opensPullRequest("shell", { command: "grep -c 'gh pr create' ctx.json" })).toBe(false);
     expect(opensPullRequest("write", { content: "gh pr create --fill" })).toBe(false);
-    expect(opensPullRequest("shell", { command: `bun -e 'check({ command: "git push && gh pr create" })'` })).toBe(false);
+    expect(opensPullRequest("shell", { command: `bun -e 'check({ command: "git push && gh pr create" })'` })).toBe(
+      false,
+    );
     expect(opensPullRequest("shell", { command: `git commit -m "it's done" && gh pr create --fill` })).toBe(true);
-    const bodyFromHeredoc = "cat > body.md <<'EOF'\nIt doesn't `break` \"quotes\"\nEOF\ngh pr create --body-file body.md";
+    const bodyFromHeredoc =
+      "cat > body.md <<'EOF'\nIt doesn't `break` \"quotes\"\nEOF\ngh pr create --body-file body.md";
     expect(opensPullRequest("shell", { command: bodyFromHeredoc })).toBe(true);
   });
 
@@ -39,9 +54,9 @@ describe("pull requests a session opened", () => {
   });
 
   test("drop fragments and duplicates", () => {
-    expect(pullURLs("https://github.com/acme/app/pull/7#issuecomment-1 and https://github.com/acme/app/pull/7")).toEqual([
-      "https://github.com/acme/app/pull/7",
-    ]);
+    expect(
+      pullURLs("https://github.com/acme/app/pull/7#issuecomment-1 and https://github.com/acme/app/pull/7"),
+    ).toEqual(["https://github.com/acme/app/pull/7"]);
   });
 });
 
@@ -50,6 +65,7 @@ describe("archiving", () => {
     expect(shouldArchive([{ state: "merged" }, { state: "closed" }])).toBe(true);
     expect(shouldArchive([{ state: "merged" }, { state: "open" }])).toBe(false);
     expect(shouldArchive([{ state: "closed" }])).toBe(false);
+    expect(shouldArchive([{ state: "merged" }, { state: "closed", stale: true }])).toBe(false);
     expect(shouldArchive([])).toBe(false);
   });
 });

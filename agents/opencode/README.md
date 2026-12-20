@@ -4,21 +4,26 @@
   for Claude. With the ChatGPT pool available, the subscription plugin hides direct
   OpenAI chat models. GPT-Live uses the direct OpenAI API key.
 - `agent/` holds tracked custom opencode agents.
-- `package.json` provides dependencies for local extensions.
-- `plugins/subscription-usage` shows 5h and weekly windows for each enabled shared Claude
-  and ChatGPT account, the direct ChatGPT plan, and OpenCode spend. The server collects them behind
-  an RPC, cached for a minute. The TUI gets `/subs` (aliases `/quota`, `/limits`); Desktop gets
-  a pill showing the selected provider's remaining percentages and next reset. Pool percentages
-  average known accounts per window. The popover shows each account with a marker for the
-  time left so usage outpacing the reset stands out.
+- `plugins/subscription-usage` shows the selected provider's quota and next reset above the
+  Desktop composer, beside the session PR pill. It also adds quota labels to the model picker.
+  Click the pill to compare all plans in one view, selected provider first. The thick bar shows
+  quota left, the thin one shows time left. Early depletion estimates assume constant usage
+  since the window started and appear after ten minutes. Sparklines keep up to 60 samples in
+  memory per window. The server caches results for a minute. The TUI gets `/subs` (aliases
+  `/quota`, `/limits`).
   Claude numbers come from rate-limit headers CLIProxyAPI saw on real traffic, so they cost no
   extra Anthropic calls. Built-in `/usage` shows OpenCode workspace budgets per model.
-  `./install.sh` installs its dependencies and builds the Desktop bundle (`bun run build`,
-  `bun run check`); the Desktop GUI API is experimental.
 - `plugins/pr-sessions` links sessions to the pull requests they open (`gh pr create` output,
   else the PRs of a worktree session's branch) and archives a session once every PR is merged
-  or closed. Desktop shows the PRs in a pill above the composer; links open in the in-app
-  browser, and its **Archive when merged** switch opts a session out (stored in the session's
-  metadata). The server part checks PR states with `gh` every five minutes and keeps its state
+  or closed and at least one merged. Click **PRs** for all tracked sessions, including archived
+  sessions. **Blocked** filters active sessions by failing checks, conflicts or requested changes.
+  The composer pill and session context menu open the session's PRs. Current-session links use
+  the in-app browser when available. The auto-archive switch is stored in session metadata.
+  The server checks PR states with `gh` every five minutes and keeps its state
   in `~/.local/state/opencode/pr-sessions.json`. A session restored after archiving stays
   until it opens another PR.
+
+Both plugins use OpenCode 2.6.4 and Desktop GUI contract 1.22. `./install.sh` installs the
+server dependencies. Desktop loads `gui/init.ts` directly via `gui/plugin.toml`. Review any
+local plugin trust prompts after edits. Both plugins request only `server-rpc`.
+Run `work slot -- bun run check` and `work slot -- bun test` in each plugin directory.

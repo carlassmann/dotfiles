@@ -72,11 +72,25 @@ export function pullsOpenedInMessages(messages) {
   return [...urls];
 }
 
-/** @returns {Promise<Pick<Pull, "title" | "state">>} */
+export function pullStatus(pull) {
+  const checks = pull.statusCheckRollup ?? [];
+  const results = checks.map(check => check.conclusion || check.state || check.status);
+  const failed = results.some(value => ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(value));
+  const pending = results.some(value => !["SUCCESS", "NEUTRAL", "SKIPPED"].includes(value));
+  return {
+    title: pull.title,
+    state: pull.state.toLowerCase(),
+    draft: !!pull.isDraft,
+    conflict: pull.mergeable === "CONFLICTING",
+    review: pull.reviewDecision || "",
+    ci: !results.length ? "" : failed ? "failed" : pending ? "pending" : "passed",
+  };
+}
+
 export async function fetchPull(url) {
-  const { stdout } = await run("gh", ["pr", "view", url, "--json", "state,title"], { timeout: COMMAND_TIMEOUT_MS });
-  const pull = JSON.parse(stdout);
-  return { title: pull.title, state: pull.state.toLowerCase() };
+  const fields = "state,title,isDraft,mergeable,reviewDecision,statusCheckRollup";
+  const { stdout } = await run("gh", ["pr", "view", url, "--json", fields], { timeout: COMMAND_TIMEOUT_MS });
+  return pullStatus(JSON.parse(stdout));
 }
 
 /** Pull requests whose head is the directory's current branch, unless that is the default branch. */
@@ -95,5 +109,5 @@ export async function branchPullURLs(directory) {
 
 /** A session archives once every pull request it opened is done and at least one merged. */
 export function shouldArchive(pulls) {
-  return pulls.length > 0 && pulls.every((pull) => pull.state === "merged" || pull.state === "closed") && pulls.some((pull) => pull.state === "merged");
+  return pulls.every(pull => !pull.stale && (pull.state === "merged" || pull.state === "closed")) && pulls.some(pull => pull.state === "merged");
 }

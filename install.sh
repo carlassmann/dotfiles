@@ -261,13 +261,13 @@ install_prune_worktrees_timer() {
   echo "✓ prune-worktrees.timer"
 }
 
-# Server parts import @opencode/plugin; desktop parts load only a prebuilt bundle
-build_opencode_plugins() {
+# Desktop loads the TypeScript directly. Server plugins need the matching SDK.
+install_opencode_plugins() {
   command -v bun >/dev/null 2>&1 || return 0
   local plugin
   for plugin in subscription-usage pr-sessions; do
-    (cd "$DOTFILES_DIR/agents/opencode/plugins/$plugin" && bun install >/dev/null && bun run build >/dev/null) &&
-      echo "✓ opencode $plugin plugin built"
+    (cd "$DOTFILES_DIR/agents/opencode/plugins/$plugin" && bun install >/dev/null) &&
+      echo "✓ opencode $plugin plugin installed"
   done
 }
 
@@ -301,7 +301,7 @@ link_scripts scripts/bin
 seed_hex_settings
 [ "$OS" = Darwin ] || install_t3code_services
 [ "$OS" = Darwin ] || install_prune_worktrees_timer
-build_opencode_plugins
+install_opencode_plugins
 
 ensure_secrets_file
 

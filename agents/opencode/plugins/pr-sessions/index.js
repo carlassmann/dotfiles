@@ -14,12 +14,14 @@ const FIRST_POLL_MS = 30_000;
 const AUTO_ARCHIVE_KEY = "prAutoArchive";
 
 // The server loads a plugin once per location; one tracker serves them all so sessions are polled once.
-const tracker = (globalThis.__dotfilesPullSessions ??= createTracker());
+const trackerKey = Symbol.for("dotfiles.pr-sessions.v4");
 
 export default Plugin.define({
   id: "dotfiles.pr-sessions",
   async setup(ctx) {
+    const tracker = (globalThis[trackerKey] ??= createTracker());
     const registration = await ctx.rpc.register(PullSessions, {
+      overview: input => tracker.overview(ctx, input),
       pulls: async (input) => tracker.view(ctx, String(input.sessionID)),
       setAutoArchive: async (input) => {
         await tracker.setAutoArchive(ctx, String(input.sessionID), input.enabled === true);
@@ -40,13 +42,17 @@ function createTracker() {
   const pendingCalls = new Map();
   let timer;
   let polling;
+  let saving = Promise.resolve();
 
   const anyInstance = () => instances.values().next().value;
 
-  async function save() {
-    await mkdir(dirname(STATE_FILE), { recursive: true });
-    await writeFile(`${STATE_FILE}.tmp`, JSON.stringify(state));
-    await rename(`${STATE_FILE}.tmp`, STATE_FILE);
+  function save() {
+    saving = saving.catch(() => {}).then(async () => {
+      await mkdir(dirname(STATE_FILE), { recursive: true });
+      await writeFile(`${STATE_FILE}.tmp`, JSON.stringify(state));
+      await rename(`${STATE_FILE}.tmp`, STATE_FILE);
+    });
+    return saving;
   }
 
   function notify(sessionID) {
@@ -63,9 +69,9 @@ function createTracker() {
     const known = state.pulls[url] ?? pullFromURL(url);
     if (known.state === "merged") return known;
     try {
-      state.pulls[url] = { ...known, ...(await fetchPull(url)), checkedAt: Date.now() };
+      state.pulls[url] = { ...known, ...(await fetchPull(url)), stale: false, checkedAt: Date.now() };
     } catch {
-      state.pulls[url] = known;
+      state.pulls[url] = { ...known, stale: true };
     }
     return state.pulls[url];
   }
@@ -119,7 +125,7 @@ function createTracker() {
     for (const root of roots) directoryUse.set(root.location?.directory, (directoryUse.get(root.location?.directory) ?? 0) + 1);
 
     for (const root of roots) {
-      const changedBefore = JSON.stringify(state.sessions[root.id] ?? null);
+      const before = state.sessions[root.id]?.pulls.map(url => state.pulls[url]);
       if (!state.sessions[root.id]?.backfilled) await backfill(ctx, root, sessions).catch(() => {});
       // A checkout shared by several sessions can't tell whose branch PR it is.
       const directory = root.location?.directory;
@@ -130,7 +136,7 @@ function createTracker() {
       if (!entry?.pulls.length) continue;
       const pulls = await Promise.all(entry.pulls.map(refreshPull));
       if (await archiveIfDone(ctx, root, entry, pulls)) continue;
-      if (JSON.stringify(entry) !== changedBefore) notify(root.id);
+      if (pulls.some((pull, i) => pull !== before?.[i])) notify(root.id);
     }
     await save();
   }
@@ -204,7 +210,38 @@ function createTracker() {
         if (!instances.size) {
           timer?.();
           timer = undefined;
+          delete globalThis[trackerKey];
         }
+      };
+    },
+
+    async overview(ctx, { sessionID, fresh }) {
+      await loaded;
+      // Desktop can still be routing a removed session while opening the overview.
+      const current = sessionID ? await rootOf(ctx, sessionID).then(root => root.id, () => "") : "";
+      const ids = Object.keys(state.sessions).filter(id => state.sessions[id].pulls.length);
+      const roots = [];
+      for (const id of ids) {
+        const session = await ctx.session.get({ sessionID: id }).catch(() => null);
+        if (session) roots.push(session);
+      }
+      if (fresh) {
+        const urls = new Set(roots.flatMap(root => state.sessions[root.id].pulls));
+        const queue = [...urls];
+        async function worker() {
+          while (queue.length) await refreshPull(queue.shift());
+        }
+        await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
+        await save();
+      }
+      return {
+        current,
+        sessions: roots.map(root => ({
+          id: root.id, title: root.title ?? "Untitled",
+          archived: !!root.time?.archived,
+          autoArchive: root.metadata?.[AUTO_ARCHIVE_KEY] !== false,
+          pulls: state.sessions[root.id].pulls.map(url => state.pulls[url] ?? pullFromURL(url)),
+        })),
       };
     },
 
