@@ -142,7 +142,15 @@ one manual or scheduled retry before T3 can capture the deadline. `disable`
 restores T3's original Claude executable. The adapter does not change the model,
 clear account cooldowns, enable overage, or send continuation messages itself.
 
-## Aligned 5h windows
+## Daily ChatGPT warm-up
+
+`agent-proxy-chatgpt.timer` sends one short request to each enabled Codex login at
+07:00 host time every day, including weekends. A missed run catches up at startup.
+The host records successful requests by login in `~/.cli-proxy-api/chatgpt-warmup.json`,
+so retries skip completed seats even when both share one workspace. Check the log with
+`journalctl --user -u agent-proxy-chatgpt` or run `agent-proxy warmup-chatgpt` manually.
+
+## Aligned Claude 5h windows
 
 Each account's 5h window starts at its first message. Fill-first routing reaches
 the next account only once the previous one is exhausted, so windows would

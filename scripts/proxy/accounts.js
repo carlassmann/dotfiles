@@ -136,6 +136,55 @@ function clock(epoch) {
   return new Date(epoch * 1000).toTimeString().slice(0, 5)
 }
 
+export async function warmupChatGPT({ management, state }) {
+  const { files } = await management('/auth-files')
+  const accounts = files.filter(file => file.provider === 'codex' && !file.disabled)
+  if (!accounts.length) throw new Error('No enabled ChatGPT accounts')
+  const path = join(state, 'chatgpt-warmup.json')
+  const today = new Date().toDateString()
+  const completed = readJson(path)
+  let failures = 0
+  for (const [index, account] of accounts.entries()) {
+    const name = `ChatGPT ${index + 1}`
+    const id = [account, account.metadata, account.attributes]
+      .map(source => source?.chatgpt_account_id ?? source?.chatgptAccountId ?? source?.id_token?.chatgpt_account_id)
+      .find(Boolean)
+    if (!id || !account.auth_index) {
+      console.error(`${name}: missing account identifier`)
+      failures++
+      continue
+    }
+    // Two seats in the same workspace share a ChatGPT account ID.
+    if (completed[account.auth_index] === today) continue
+    try {
+      const result = await management('/api-call', {
+        auth_index: account.auth_index,
+        method: 'POST',
+        url: 'https://chatgpt.com/backend-api/codex/responses',
+        header: {
+          Authorization: 'Bearer $TOKEN$', 'ChatGPT-Account-Id': id,
+          'Content-Type': 'application/json', Accept: 'text/event-stream',
+        },
+        data: JSON.stringify({
+          model: 'gpt-6.1-terra', store: false, stream: true,
+          instructions: 'Reply with OK only.',
+          input: [{ role: 'user', content: [{ type: 'input_text', text: 'Ping' }] }],
+        }),
+      })
+      if (result.status_code !== 200 || !/^data: *\{.*"type":\s*"response\.completed"/m.test(result.body)) {
+        throw new Error(`no completed response (HTTP ${result.status_code})`)
+      }
+      completed[account.auth_index] = today
+      saveJson(path, completed)
+      console.log(`${name}: warm-up completed`)
+    } catch (error) {
+      failures++
+      console.error(`${name}: ${error.message}`)
+    }
+  }
+  return failures
+}
+
 export async function warmup({ management, state, nextRun }, follow = false) {
   const now = Date.now() / 1000
   if (follow && nextRun && now + windowSeconds > nextRun) {

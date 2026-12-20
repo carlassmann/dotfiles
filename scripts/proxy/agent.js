@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { home, locked, profilePath, readJson, repo, run, saveJson, state, writePrivate } from './files.js'
 import { apply, disable, localUrl } from './settings.js'
-import { resetFirst, warmup } from './accounts.js'
+import { resetFirst, warmup, warmupChatGPT } from './accounts.js'
 
 const VERSION = '8.1.0'
 const binary = join(home, '.local/bin/cli-proxy-api')
@@ -79,8 +79,8 @@ async function host() {
     saveJson(configPath, config)
   }
   installUnits('cli-proxy-api.service', 'agent-proxy-warmup.service', 'agent-proxy-warmup.timer',
-    'agent-proxy-warmup-schedule.service', schedule)
-  run('systemctl', '--user', 'enable', '--now', 'cli-proxy-api.service', 'agent-proxy-warmup.timer', schedule)
+    'agent-proxy-warmup-schedule.service', schedule, 'agent-proxy-chatgpt.service', 'agent-proxy-chatgpt.timer')
+  run('systemctl', '--user', 'enable', '--now', 'cli-proxy-api.service', 'agent-proxy-warmup.timer', schedule, 'agent-proxy-chatgpt.timer')
   run('tailscale', 'serve', '--bg', '--https=8317', localUrl)
   setTimer(true)
   apply()
@@ -117,6 +117,7 @@ const help = `Usage: agent-proxy COMMAND
   disable                      Disconnect without deleting accounts
   login [claude|chatgpt]       Add an account on this host (default: claude)
   warmup [--follow]            Start idle windows now or follow a fresh window
+  warmup-chatgpt               Send one request per enabled ChatGPT account per day
   reset-first [--dry-run | --enable | --disable]
                                Rank by weekly reset, preview, enable timer or restore`
 
@@ -139,7 +140,7 @@ async function main([command, ...args]) {
     case 'apply': return apply(values.template)
     case 'status': return status()
     case 'disable': return disable()
-    case 'login': case 'warmup': case 'reset-first': break
+    case 'login': case 'warmup': case 'warmup-chatgpt': case 'reset-first': break
     default: throw new Error(help)
   }
   const profile = readJson(profilePath)
@@ -159,6 +160,10 @@ async function main([command, ...args]) {
   }
   if (command === 'reset-first') {
     return locked('routing', () => resetFirst({ management, state, setTimer }, Object.keys(values)[0]))
+  }
+  if (command === 'warmup-chatgpt') {
+    if (await locked('chatgpt-warmup', () => warmupChatGPT({ management, state }))) process.exitCode = 1
+    return
   }
   await locked('warmup', async () => {
     const next = values.follow && run('systemctl', '--user', '--timestamp=unix', 'show', schedule,

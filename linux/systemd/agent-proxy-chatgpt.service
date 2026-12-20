@@ -1,0 +1,11 @@
+[Unit]
+Description=Warm up each enabled ChatGPT subscription
+After=cli-proxy-api.service
+StartLimitIntervalSec=1h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/agent-proxy warmup-chatgpt
+Restart=on-failure
+RestartSec=5min

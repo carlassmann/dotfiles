@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
-import { priorities, resetFirst, warmup } from '../proxy/accounts.js'
+import { priorities, resetFirst, warmup, warmupChatGPT } from '../proxy/accounts.js'
 
 const now = Math.floor(Date.now() / 1000)
 const hour = 3600
@@ -76,6 +76,23 @@ beforeEach(() => {
 })
 
 afterEach(() => rmSync(api.state, { recursive: true, force: true }))
+
+test('ChatGPT targets each enabled subscription once and retries only incomplete streams', async () => {
+  files[2].id_token = { chatgpt_account_id: 'first' }
+  files.push({ provider: 'codex', auth_index: 'second', chatgpt_account_id: 'first' },
+    { provider: 'codex', auth_index: 'disabled', disabled: true })
+  api.management = async (path, body) => {
+    if (path === '/auth-files') return { files }
+    assert.equal(body.header.Authorization, 'Bearer $TOKEN$')
+    assert.equal(body.header['ChatGPT-Account-Id'], 'first')
+    started.push(body.auth_index)
+    return { status_code: 200, body: started.length === 1 ? 'data: {"type":"response.failed"}' : 'data: {"type":"response.completed"}' }
+  }
+  assert.equal(await warmupChatGPT(api), 1)
+  assert.equal(await warmupChatGPT(api), 0)
+  assert.equal(await warmupChatGPT(api), 0)
+  assert.deepEqual(started, ['other', 'second', 'other'])
+})
 
 test('ranking is idempotent and restores disabled accounts too', async () => {
   await resetFirst(api, 'enable')
