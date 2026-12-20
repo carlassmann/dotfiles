@@ -93,6 +93,10 @@
           "client_id": "{file:~/.config/google-mcp/personal/client_id}",
           "client_secret": "{file:~/.config/google-mcp/personal/client_secret}"
         }
+      },
+      "syntwin-demo": {
+        "type": "remote",
+        "url": "https://backend.syntwin.ai/api/mcp"
       }
     }
   }
