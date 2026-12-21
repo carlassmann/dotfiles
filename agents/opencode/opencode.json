@@ -97,6 +97,10 @@
       "syntwin-demo": {
         "type": "remote",
         "url": "https://backend.syntwin.ai/api/mcp"
+      },
+      "tldraw": {
+        "type": "remote",
+        "url": "https://mcp.tldraw.com/mcp"
       }
     }
   }
