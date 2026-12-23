@@ -1,0 +1,21 @@
+#!/usr/bin/env bun
+import { $ } from 'bun'
+import { basename, resolve } from 'node:path'
+
+const id = process.env.OPENCODE_SESSION_ID
+if (!id) throw new Error('Run inside OpenCode')
+const { data: session } = await $`opencode api get /api/session/${id}`.json()
+const root = (await $`git rev-parse --show-toplevel`.text()).trim()
+const common = (await $`git rev-parse --path-format=absolute --git-common-dir`.text()).trim()
+if (session.parentID || session.location.directory !== root || common !== resolve(root, '.git')) {
+  throw new Error('Expected a top-level session in the main checkout')
+}
+
+await $`git fetch origin refs/heads/main:refs/remotes/origin/main`.quiet()
+const base = (await $`git rev-parse refs/remotes/origin/main`.text()).trim()
+const request = JSON.stringify({ projectID: session.projectID, from: root, branch: 'origin/main' })
+const { directory } = await $`opencode api post /api/worktree --data ${request}`.json()
+const head = (await $`git -C ${directory} rev-parse HEAD`.text()).trim()
+if (head !== base) throw new Error(`Unexpected base in ${directory}; inspect before using`)
+await $`git -C ${directory} switch -c opencode/${basename(directory)}`.quiet()
+console.log(directory)

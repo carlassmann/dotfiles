@@ -28,6 +28,8 @@ Optimize for readability. Prefer descriptive names and small functions over comm
 
 ## Tooling
 
+- OpenCode: on the first turn of each new interactive top-level session in a Git project's main checkout with `origin/main`, run `opencode-new-worktree` before project work. Pass its printed directory to `tools.opencode.session.move` and continue there after the move. Skip for explicit checkout/branch requests, tasks about the current working tree, linked worktrees, subagents, reviews and automations. If setup fails, report it before editing.
+
 - In OpenCode, keep reviewer sessions out of the session list. Start scripted reviews with `opencode run --archived`. For native reviewer subagents, archive each returned child ID immediately with `opencode api patch "/api/session/$id" --data '{"archived":true}'`. Keep the transcript; never archive the parent, implementation or design sessions as part of review cleanup.
 
 - Worktrees and repo clones: never create them under `/tmp` (incl. `/tmp/opencode`), even when the harness suggests it for temp files. `/tmp` is a RAM tmpfs here; a syntwin-mono worktree takes ~4 GB of it. Use the harness's worktree tool (OpenCode: `tools.opencode.worktree_create`) or `work create`; otherwise put them under `~/.cache/worktrees/<repo>/<name>`. Remove a worktree once its work merged or was abandoned. `prune-worktrees` (daily timer) removes clean, idle ones.
