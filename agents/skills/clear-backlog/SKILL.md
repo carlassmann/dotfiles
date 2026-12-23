@@ -1,11 +1,11 @@
 ---
 name: clear-backlog
-description: Drive a repository's open pull requests and issues to zero. Triage them in batches of 10 with one-line decisions, get the user's approval per batch, then merge, close, or delegate root-cause fixes until each PR has merged. Use when the user wants to clear, burn down, or get rid of a PR or issue backlog, or asks to merge or close everything open.
+description: Drive a repository's open pull requests and issues to zero. Review one candidate at a time on voice calls and batches of 10 in text. Use when the user wants to clear, burn down, or get rid of a PR or issue backlog, or asks to merge or close everything open.
 ---
 
 # Clear backlog
 
-Goal: every eligible PR merged or closed, every issue fixed, closed or turned into a clear task. The user decides, you prepare and execute. Never merge, close or post anything a batch didn't approve.
+Goal: every eligible PR merged or closed, every issue fixed, closed or turned into a clear task. The user decides, you prepare and execute. Never merge, close or post anything the user didn't approve.
 
 Briefs live next to this file. Fill in the placeholders once per repo and save the filled copies under `~/.cache/clear-backlog/<repo>/`, with verdict files and a pending-fixers list; agents read them from there.
 
@@ -19,7 +19,22 @@ Never consider another author's draft for merge, including bot drafts. Compare `
 
 Recheck `gh pr view N --json author,isDraft,state` before acting, resuming, scheduling, marking ready or merging. If another author's PR becomes a draft, stop, cancel scheduled merge attempts and leave it to the author. Prior batch approval never overrides this. Reconsider only after the author marks it ready.
 
-## 2. Triage, 10 at a time
+## Switchable review modes
+
+Honor the user's latest explicit choice until they switch: “audio” means one candidate at a time; “classic chat” means the batches of 10 below. Without an explicit choice, default to audio for calls and voice delegations, classic chat for text. Record the mode in the pending list. Switching preserves decisions, pending work and the next undecided item. A mode switch never approves anything.
+
+In audio mode or when asked to go one by one in chat, replace all batch sizing, presentation and approval steps below with this loop:
+
+1. Keep prior decisions and active assignments. Evaluate only the next eligible candidate, checking live status even for cached verdicts.
+2. Keep the decision brief readable in 30 seconds or less (aim for 15 seconds spoken on calls). Start with the plain PR URL. Then give four short points:
+   1. **Problem:** exact user path or workflow, trigger, visible behavior and consequence.
+   2. **Change:** how the PR fixes it and what remains unresolved.
+   3. **Worth it?** Give +/− lines and file count. Judge whether the solution is proportionate. Explain material risks or the design tradeoff worth discussing.
+   4. **Options:** close, merge or revise. Recommend one with a concrete reason. Wait for a decision; “next” alone authorizes no action.
+3. Start the approved merge or closure and track it through completion. For revision, assign a subagent a fresh dedicated worktree, have it verify the result, and present a fresh decision brief on return. Revision alone never authorizes merge or closure. Respect design-only limits. A plain hold stays untouched.
+4. Once dispatched, discuss the next candidate while work continues. Record blockers separately. Never repeat an assignment or infer approval for another candidate. All eligibility, review and merge gates still apply.
+
+## 2. Triage, 10 at a time in text
 
 Group by proven cause before counting tickets. Before creating or updating an issue, search beyond the batch. Keep the issue that best describes the underlying failure, rewrite it around the user outcome, preserve distinct reproductions and decisions, and propose closing duplicates with links. Include the exact issues in the approval request. Similar symptoms alone are not proof.
 
@@ -45,7 +60,15 @@ Size the PR against its problem. Say where its lines go (code, tests, patches, m
 
 ## 3. Present the batch
 
-A table, one row per item: number as a markdown link to the PR or issue (`[#N](https://github.com/<owner/repo>/pull/N)`), what changes for users, verdict, and for FIX the required change. Finish one batch (every item merged, closed, handed to a fixer or explicitly held) before presenting the next; triage the next batch in the background at most. Mark high risk and one-way doors (schema fields, stored enum values, migrations, public API) explicitly; they need the user's explicit yes. Ask: "batch N ok, or name what to change". Don't act before the answer.
+Use one row per item. Link each number (`[#N](https://github.com/<owner/repo>/pull/N)`). Give Recommendation its own column in every batch.
+
+| PR | Weight | Risk | Recommendation | User impact and required changes |
+|---|---|---|---|---|
+| [#N](https://github.com/<owner/repo>/pull/N) | +42/−10 · 6 files | Low | Fix | Describe the outcome, exact correction and proposed cap. |
+
+Refresh `additions,deletions,changedFiles` from GitHub alongside author and draft status before presenting. Show current totals for every PR, including tests and generated files. For large diffs, explain where the lines go. Keep proposed caps separate from measured weight. Omit Weight for issue batches.
+
+Finish one batch (every item merged, closed, handed to a fixer or explicitly held) before presenting the next; triage the next batch in the background at most. Mark high risk and one-way doors (schema fields, stored enum values, migrations, public API) explicitly; they need the user's explicit yes. Ask: "batch N ok, or name what to change". Don't act before the answer.
 
 ## 4. Execute an approved batch
 
